@@ -298,10 +298,11 @@ class CyclingDraftGame {
       }
     }
 
+    // Continuously evaluate drafting zone membership; disable immediately when outside
     this.activeDraftRival = closestRival;
     this.isDrafting = closestRival !== null;
 
-    // Activate drafting mechanic: speed bonus + stamina recovery
+    // Activate drafting mechanic: speed bonus + reduced energy consumption
     const draftBonus = this.isDrafting ? GAME_CONFIG.draftSpeedBonus : 0;
     const effectiveSpeed = p.speed + (isSprinting ? GAME_CONFIG.sprintBonus : 0) + draftBonus;
 
@@ -309,16 +310,20 @@ class CyclingDraftGame {
     p.pedalPhase = (p.pedalPhase + effectiveSpeed * 0.34 * dt) % (Math.PI * 2);
     p.wheelAngle = (p.wheelAngle + effectiveSpeed * 0.65 * dt) % (Math.PI * 2);
 
+    // Energy/stamina consumption (heavily reduced while drafting)
     if (this.isDrafting) {
       this.draftTime += dt;
-      p.stamina = Math.min(100, p.stamina + (isSprinting ? -9 : 14) * dt);
-      this.statusText.textContent = "Drafting! Slipstream active (+speed, +stamina)";
+      const draftRate = isSprinting ? -6 : 10; // reduced drain while sprinting, recovers while cruising
+      p.stamina = Math.max(0, Math.min(100, p.stamina + draftRate * dt));
+      this.statusText.textContent = isSprinting
+        ? "Drafting + Sprinting (low energy drain)"
+        : "Drafting! Slipstream active (saving energy)";
     } else if (isSprinting) {
-      p.stamina = Math.max(0, p.stamina - 24 * dt);
-      this.statusText.textContent = "Sprinting!";
+      p.stamina = Math.max(0, p.stamina - 26 * dt);
+      this.statusText.textContent = "Sprinting (high energy drain)";
     } else {
-      p.stamina = Math.max(0, Math.min(100, p.stamina - 1.5 * dt));
-      this.statusText.textContent = "Race in progress";
+      p.stamina = Math.max(0, Math.min(100, p.stamina - 2.5 * dt));
+      this.statusText.textContent = "Outside draft zone";
     }
 
     // Update road scroll, parallax background layers, and distance
@@ -405,6 +410,31 @@ class CyclingDraftGame {
     this.drawSlipstreams();
     this.drawRivals();
     this.drawPlayer();
+    this.drawDraftFeedback();
+  }
+
+  drawDraftFeedback() {
+    if (!this.isDrafting || this.state !== GAME_STATE.PLAYING) return;
+    const ctx = this.ctx;
+    const pulse = 0.5 + 0.5 * Math.sin(this.slipstreamTime * 8);
+
+    // Subtle green slipstream edge glow
+    ctx.save();
+    ctx.strokeStyle = `rgba(34, 197, 94, ${0.22 + pulse * 0.25})`;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, GAME_CONFIG.width - 8, GAME_CONFIG.height - 8);
+
+    // Floating compact indicator near top-center of track
+    ctx.fillStyle = "rgba(21, 128, 61, 0.88)";
+    ctx.beginPath();
+    ctx.roundRect(GAME_CONFIG.width / 2 - 78, GAME_CONFIG.roadTop + 12, 156, 26, 13);
+    ctx.fill();
+    ctx.fillStyle = "#ecfdf5";
+    ctx.font = "bold 11px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("SLIPSTREAM ACTIVE", GAME_CONFIG.width / 2, GAME_CONFIG.roadTop + 25);
+    ctx.restore();
   }
 
   drawBackground() {
