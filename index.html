@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cycling Draft</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <header class="game-header">
+      <div class="brand">
+        <span class="brand-badge">CD</span>
+        <h1>Cycling Draft</h1>
+      </div>
+      <div class="hud">
+        <div class="hud-item">
+          <span class="hud-label">SPEED</span>
+          <span class="hud-value" id="hud-speed">0 km/h</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">DISTANCE</span>
+          <span class="hud-value" id="hud-distance">0 m</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">DRAFT</span>
+          <span class="hud-value hud-draft" id="hud-draft">OFF</span>
+        </div>
+        <div class="hud-item hud-stamina">
+          <span class="hud-label">STAMINA</span>
+          <div class="stamina-bar">
+            <div class="stamina-fill" id="hud-stamina-fill"></div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="canvas-wrapper">
+      <canvas id="game-canvas" width="900" height="540"></canvas>
+
+      <!-- Start / Menu Overlay -->
+      <div class="overlay" id="menu-overlay">
+        <div class="overlay-card">
+          <p class="eyebrow">HTML5 Canvas Arcade</p>
+          <h2>Cycling Draft</h2>
+          <p class="description">
+            Stay inside the slipstream behind rival cyclists to conserve stamina,
+            then pull out and sprint to the finish line.
+          </p>
+          <div class="controls-hint">
+            <span><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> Steer</span>
+            <span><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>W</kbd> <kbd>S</kbd> Pace</span>
+            <span><kbd>Space</kbd> Sprint</span>
+            <span><kbd>P</kbd> Pause</span>
+          </div>
+          <button id="start-btn" class="btn-primary">Start Race</button>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div class="overlay hidden" id="pause-overlay">
+        <div class="overlay-card">
+          <h2>Paused</h2>
+          <p class="description">Take a breather and jump back into the peloton.</p>
+          <div class="button-row">
+            <button id="resume-btn" class="btn-primary">Resume</button>
+            <button id="restart-pause-btn" class="btn-secondary">Restart</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game Over Overlay -->
+      <div class="overlay hidden" id="gameover-overlay">
+        <div class="overlay-card">
+          <p class="eyebrow">Race Finished</p>
+          <h2 id="gameover-title">Results</h2>
+          <div class="stats-grid">
+            <div class="stat-box">
+              <span class="hud-label">DISTANCE</span>
+              <span class="hud-value" id="final-distance">0 m</span>
+            </div>
+            <div class="stat-box">
+              <span class="hud-label">DRAFT TIME</span>
+              <span class="hud-value" id="final-draft-time">0.0 s</span>
+            </div>
+          </div>
+          <button id="restart-btn" class="btn-primary">Race Again</button>
+        </div>
+      </div>
+    </main>
+
+    <footer class="game-footer">
+      <span id="status-text">Ready on the starting grid</span>
+      <span class="hint">Draft behind riders to save energy</span>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
