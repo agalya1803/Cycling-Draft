@@ -31,6 +31,7 @@ const LEVEL_CONFIG = {
     badge: "LEVEL 1: TRAINING  ·  NO TIMER",
     draftTarget: 500,
     hasHazards: false,
+    hasBlockers: false,
     hasWindRain: false,
     rivals: [
       { color: "#f43f5e", lane: 0, x: 430, baseSpeed: 27, speedAmp: 1.0 },
@@ -48,6 +49,7 @@ const LEVEL_CONFIG = {
     badge: "LEVEL 2: ADVANCED  ·  WET & WINDY",
     draftTarget: 1000,
     hasHazards: true,
+    hasBlockers: true,
     hasWindRain: true,
     rivals: [
       { color: "#f43f5e", lane: 0, x: 400, baseSpeed: 35, speedAmp: 2.8 },
@@ -114,6 +116,7 @@ class CyclingDraftGame {
     this.shakeTimer = 0;
     this.hitPopup = null;
     this.hazards = [];
+    this.blockers = [];
     this.keys = new Set();
 
     // Entities
@@ -190,6 +193,24 @@ class CyclingDraftGame {
             y: GAME_CONFIG.roadTop + laneHeight * (lane + 0.5),
             rx: 42,
             ry: 18,
+          };
+        })
+      : [];
+
+    // Moving road blockers (sweeping hazard barriers) for Level 2
+    this.blockers = cfg.hasBlockers
+      ? [0, 1, 2].map((i) => {
+          const baseY = GAME_CONFIG.roadTop + laneHeight * ((i + 0.5) % GAME_CONFIG.laneCount);
+          return {
+            x: 680 + i * 320,
+            y: baseY,
+            baseY,
+            width: 34,
+            height: 46,
+            phase: i * 2.1,
+            moveAmp: 62 + (i % 2) * 26,
+            moveSpeed: 1.8 + i * 0.35,
+            extraSpeed: 40 + i * 15,
           };
         })
       : [];
@@ -456,6 +477,25 @@ class CyclingDraftGame {
       }
     }
 
+    // Update moving blockers with smooth lateral oscillation
+    for (const b of this.blockers) {
+      b.x -= (effectiveSpeed * 8 + b.extraSpeed) * dt;
+      b.phase += dt * b.moveSpeed;
+      const targetY = b.baseY + Math.sin(b.phase) * b.moveAmp;
+      b.y = Math.max(
+        GAME_CONFIG.roadTop + 26,
+        Math.min(GAME_CONFIG.roadBottom - 26, targetY)
+      );
+
+      if (b.x < -80) {
+        b.x = GAME_CONFIG.width + 120 + Math.random() * 240;
+        const lane = Math.floor(Math.random() * GAME_CONFIG.laneCount);
+        const lh = (GAME_CONFIG.roadBottom - GAME_CONFIG.roadTop) / GAME_CONFIG.laneCount;
+        b.baseY = GAME_CONFIG.roadTop + lh * (lane + 0.5);
+        b.phase = Math.random() * Math.PI * 2;
+      }
+    }
+
     // Move AI cyclists with realistic automatic peloton behavior
     const laneHeight =
       (GAME_CONFIG.roadBottom - GAME_CONFIG.roadTop) / GAME_CONFIG.laneCount;
@@ -561,6 +601,37 @@ class CyclingDraftGame {
         break;
       }
     }
+
+    // Check collisions with moving road blockers
+    for (const b of this.blockers) {
+      const dx = p.x - b.x;
+      const dy = p.y - b.y;
+      if (Math.abs(dx) < b.width * 0.5 + 22 && Math.abs(dy) < b.height * 0.5 + 10) {
+        const pushDirY = dy >= 0 ? 1 : -1;
+        p.y = Math.max(
+          GAME_CONFIG.roadTop + 26,
+          Math.min(GAME_CONFIG.roadBottom - 26, p.y + pushDirY * 20)
+        );
+        p.vy = pushDirY * 180;
+
+        if (this.collisionCooldown <= 0) {
+          const penalty = 20;
+          p.stamina = Math.max(GAME_CONFIG.minEnergy, p.stamina - penalty);
+          p.speed = Math.max(GAME_CONFIG.minSpeed, p.speed - 9);
+          this.collisionCooldown = 0.85;
+          this.hitFlashTimer = 0.34;
+          this.shakeTimer = 0.28;
+          this.hitPopup = {
+            x: p.x,
+            y: p.y - 28,
+            text: `BLOCKER! -${penalty}`,
+            timer: 0.85,
+          };
+          this.statusText.textContent = "Hit a moving blocker! -20 energy";
+        }
+        break;
+      }
+    }
   }
 
   updateEnergy(dt, isSprinting) {
@@ -633,6 +704,7 @@ class CyclingDraftGame {
     this.drawBackground();
     this.drawRoad();
     this.drawHazards();
+    this.drawBlockers();
     this.drawSlipstreams();
     this.drawRivals();
     this.drawPlayer();
@@ -657,6 +729,48 @@ class CyclingDraftGame {
       ctx.stroke();
     }
     ctx.restore();
+  }
+
+  drawBlockers() {
+    if (!this.blockers || this.blockers.length === 0) return;
+    const ctx = this.ctx;
+    const blink = Math.sin(this.slipstreamTime * 10) > 0;
+
+    for (const b of this.blockers) {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+
+      // Shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.beginPath();
+      ctx.roundRect(-b.width / 2 + 2, -b.height / 2 + 5, b.width, b.height, 6);
+      ctx.fill();
+
+      // Barrier body (orange & white hazard stripes)
+      ctx.fillStyle = "#f97316";
+      ctx.beginPath();
+      ctx.roundRect(-b.width / 2, -b.height / 2, b.width, b.height, 5);
+      ctx.fill();
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(-b.width / 2 + 3, -b.height / 2 + 8, b.width - 6, 8);
+      ctx.fillRect(-b.width / 2 + 3, b.height / 2 - 16, b.width - 6, 8);
+
+      // Dark border
+      ctx.strokeStyle = "#7c2d12";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-b.width / 2, -b.height / 2, b.width, b.height, 5);
+      ctx.stroke();
+
+      // Pulsing amber beacon on center
+      ctx.fillStyle = blink ? "#fde047" : "#f59e0b";
+      ctx.beginPath();
+      ctx.arc(0, 0, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
   }
 
   drawWeatherOverlay() {
