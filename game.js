@@ -97,6 +97,8 @@ class CyclingDraftGame {
     this.menuOverlay = document.getElementById("menu-overlay");
     this.pauseOverlay = document.getElementById("pause-overlay");
     this.gameoverOverlay = document.getElementById("gameover-overlay");
+    this.gameoverCard = this.gameoverOverlay.querySelector(".overlay-card");
+    this.gameoverEyebrow = document.getElementById("gameover-eyebrow");
     this.gameoverTitle = document.getElementById("gameover-title");
     this.gameoverSubtitle = document.getElementById("gameover-subtitle");
     this.nextLevelBtn = document.getElementById("next-level-btn");
@@ -343,6 +345,15 @@ class CyclingDraftGame {
       const cfg = LEVEL_CONFIG[this.level];
       const isLevel1 = this.level === 1;
       const failed = this.levelFailed;
+      if (this.gameoverCard) {
+        this.gameoverCard.classList.toggle("win", !failed);
+        this.gameoverCard.classList.toggle("lose", failed);
+      }
+      if (this.gameoverEyebrow) {
+        this.gameoverEyebrow.textContent = failed
+          ? "Objective Failed"
+          : "Objective Completed";
+      }
       if (this.gameoverTitle) {
         this.gameoverTitle.textContent = failed
           ? "Time's Up!"
@@ -352,10 +363,10 @@ class CyclingDraftGame {
       }
       if (this.gameoverSubtitle) {
         this.gameoverSubtitle.textContent = failed
-          ? "The timer expired before you reached the drafting target. Try again!"
+          ? "You ran out of time before reaching the drafting target. Stay in the slipstream and try again!"
           : isLevel1
-            ? "Great drafting! You mastered the training slipstream. Ready for Level 2?"
-            : "Outstanding! You conquered the fast, windy Level 2 peloton.";
+            ? "Victory! You mastered the training slipstream. Ready for the Level 2 challenge?"
+            : "Champion! You conquered the fast, windy Level 2 peloton and beat the clock!";
       }
       if (this.nextLevelBtn) {
         this.nextLevelBtn.classList.toggle("hidden", !isLevel1 || failed);
