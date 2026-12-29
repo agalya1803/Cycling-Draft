@@ -5,8 +5,8 @@
 const GAME_CONFIG = {
   width: 900,
   height: 540,
-  roadTop: 70,
-  roadBottom: 470,
+  roadTop: 118,
+  roadBottom: 438,
   laneCount: 4,
   baseSpeed: 32, // km/h equivalent
   minSpeed: 18,
@@ -45,6 +45,8 @@ class CyclingDraftGame {
     this.state = GAME_STATE.MENU;
     this.lastTime = 0;
     this.roadOffset = 0;
+    this.bgFarOffset = 0;
+    this.bgMidOffset = 0;
     this.distance = 0;
     this.draftTime = 0;
     this.isDrafting = false;
@@ -93,6 +95,8 @@ class CyclingDraftGame {
     }));
 
     this.roadOffset = 0;
+    this.bgFarOffset = 0;
+    this.bgMidOffset = 0;
     this.distance = 0;
     this.draftTime = 0;
     this.isDrafting = false;
@@ -222,9 +226,11 @@ class CyclingDraftGame {
       p.stamina = Math.max(0, Math.min(100, p.stamina - 1.5 * dt));
     }
 
-    // Update road scroll and distance
+    // Update road scroll, parallax background layers, and distance
     const worldPixelsPerSec = effectiveSpeed * 9;
-    this.roadOffset = (this.roadOffset + worldPixelsPerSec * dt) % 120;
+    this.roadOffset = (this.roadOffset + worldPixelsPerSec * dt) % 600;
+    this.bgMidOffset = (this.bgMidOffset + worldPixelsPerSec * 0.72 * dt) % 360;
+    this.bgFarOffset = (this.bgFarOffset + worldPixelsPerSec * 0.42 * dt) % 480;
     this.distance += (effectiveSpeed / 3.6) * dt;
 
     // Move rivals relative to player speed
@@ -269,43 +275,217 @@ class CyclingDraftGame {
 
   drawBackground() {
     const ctx = this.ctx;
-    // Grass shoulders
-    ctx.fillStyle = "#14532d";
-    ctx.fillRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
+    const w = GAME_CONFIG.width;
+    const h = GAME_CONFIG.height;
+    const topEdge = GAME_CONFIG.roadTop;
+    const bottomEdge = GAME_CONFIG.roadBottom;
 
-    // Subtle turf stripes scrolling with the road
-    ctx.fillStyle = "rgba(255, 255, 255, 0.03)";
-    for (let x = -this.roadOffset; x < GAME_CONFIG.width; x += 120) {
-      ctx.fillRect(x, 0, 60, GAME_CONFIG.roadTop);
-      ctx.fillRect(x, GAME_CONFIG.roadBottom, 60, GAME_CONFIG.height - GAME_CONFIG.roadBottom);
+    // 1. Base mowed grass infield & apron
+    ctx.fillStyle = "#166534";
+    ctx.fillRect(0, 0, w, h);
+
+    // Mowed lawn stripes scrolling with road
+    ctx.fillStyle = "rgba(255, 255, 255, 0.045)";
+    for (let x = -(this.roadOffset % 120); x < w; x += 120) {
+      ctx.fillRect(x, 0, 60, topEdge);
+      ctx.fillRect(x, bottomEdge, 60, h - bottomEdge);
     }
+
+    // 2. Top Sports Complex / Grandstands (far parallax)
+    const standHeight = 58;
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(0, 0, w, standHeight);
+
+    // Stadium roof overhang
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(0, 0, w, 12);
+
+    // Tiered seating rows
+    const rowColors = ["#334155", "#273549", "#1e293b"];
+    for (let r = 0; r < 3; r++) {
+      ctx.fillStyle = rowColors[r];
+      ctx.fillRect(0, 12 + r * 15, w, 15);
+    }
+
+    // Scrolling grandstand pillars & spectator crowd dots
+    const crowdColors = ["#f8fafc", "#38bdf8", "#f43f5e", "#facc15", "#22c55e", "#fb923c"];
+    const farTile = 480;
+    for (let base = -this.bgFarOffset; base < w + farTile; base += farTile) {
+      // Concrete support pillars
+      ctx.fillStyle = "#475569";
+      ctx.fillRect(base, 0, 12, standHeight);
+      ctx.fillRect(base + 240, 0, 12, standHeight);
+
+      // Deterministic crowd dots across the 3 rows
+      for (let i = 0; i < 36; i++) {
+        const px = base + 20 + ((i * 37) % 440);
+        const row = i % 3;
+        const py = 19 + row * 15;
+        ctx.fillStyle = crowdColors[(i * 7 + row) % crowdColors.length];
+        ctx.beginPath();
+        ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 3. Midground Trees & Light Poles along top park strip
+    const midTile = 360;
+    for (let base = -this.bgMidOffset; base < w + midTile; base += midTile) {
+      // Decorative trees/hedges between stands and track barrier
+      ctx.fillStyle = "#15803d";
+      ctx.beginPath();
+      ctx.arc(base + 80, topEdge - 36, 18, 0, Math.PI * 2);
+      ctx.arc(base + 100, topEdge - 32, 14, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#22c55e";
+      ctx.beginPath();
+      ctx.arc(base + 77, topEdge - 39, 10, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Stadium floodlight pole
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillRect(base + 260, 10, 5, topEdge - 34);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillRect(base + 252, 8, 21, 7);
+    }
+
+    // 4. Sponsor Barrier Boards (Top & Bottom)
+    const sponsors = [
+      { bg: "#0284c7", accent: "#f8fafc", label: "VELO PRO" },
+      { bg: "#dc2626", accent: "#fef08a", label: "AERO+" },
+      { bg: "#0f172a", accent: "#38bdf8", label: "DRAFT GP" },
+      { bg: "#059669", accent: "#ecfdf5", label: "CYCLE 360" },
+    ];
+    const boardW = 150;
+    const boardH = 18;
+    const boardPeriod = boardW * sponsors.length; // 600px, matches roadOffset % 600
+
+    for (let base = -this.roadOffset; base < w + boardPeriod; base += boardPeriod) {
+      sponsors.forEach((s, idx) => {
+        const bx = base + idx * boardW;
+
+        // Top sponsor board
+        ctx.fillStyle = s.bg;
+        ctx.fillRect(bx, topEdge - boardH - 12, boardW - 2, boardH);
+        ctx.fillStyle = s.accent;
+        ctx.font = "bold 10px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(s.label, bx + boardW / 2, topEdge - boardH / 2 - 12);
+
+        // Bottom sponsor board
+        ctx.fillStyle = s.bg;
+        ctx.fillRect(bx, bottomEdge + 12, boardW - 2, boardH);
+        ctx.fillStyle = s.accent;
+        ctx.fillText(s.label, bx + boardW / 2, bottomEdge + 12 + boardH / 2);
+      });
+    }
+
+    // Bottom spectator terrace & safety walkway
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(0, bottomEdge + 30, w, 12);
+    ctx.fillStyle = "#14532d";
+    ctx.fillRect(0, bottomEdge + 42, w, h - (bottomEdge + 42));
+
+    // Bottom bushes/flags for extra depth
+    for (let base = -this.bgMidOffset; base < w + midTile; base += midTile) {
+      ctx.fillStyle = "#15803d";
+      ctx.beginPath();
+      ctx.arc(base + 140, bottomEdge + 72, 19, 0, Math.PI * 2);
+      ctx.arc(base + 166, bottomEdge + 76, 15, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Team flag pole
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillRect(base + 300, bottomEdge + 44, 3, 44);
+      ctx.fillStyle = "#f43f5e";
+      ctx.beginPath();
+      ctx.moveTo(base + 303, bottomEdge + 46);
+      ctx.lineTo(base + 324, bottomEdge + 54);
+      ctx.lineTo(base + 303, bottomEdge + 62);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
   }
 
   drawRoad() {
     const ctx = this.ctx;
-    const roadHeight = GAME_CONFIG.roadBottom - GAME_CONFIG.roadTop;
-
-    // Asphalt
-    ctx.fillStyle = "#1f2937";
-    ctx.fillRect(0, GAME_CONFIG.roadTop, GAME_CONFIG.width, roadHeight);
-
-    // Outer white boundary lines
-    ctx.fillStyle = "#e2e8f0";
-    ctx.fillRect(0, GAME_CONFIG.roadTop, GAME_CONFIG.width, 4);
-    ctx.fillRect(0, GAME_CONFIG.roadBottom - 4, GAME_CONFIG.width, 4);
-
-    // Dashed lane dividers
+    const w = GAME_CONFIG.width;
+    const top = GAME_CONFIG.roadTop;
+    const bottom = GAME_CONFIG.roadBottom;
+    const roadHeight = bottom - top;
     const laneHeight = roadHeight / GAME_CONFIG.laneCount;
-    ctx.strokeStyle = "rgba(226, 232, 240, 0.45)";
-    ctx.lineWidth = 2;
-    ctx.setLineDash([28, 32]);
-    ctx.lineDashOffset = this.roadOffset;
+
+    // 1. Gravel/tarmac run-off shoulders behind rumble curbs
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(0, top - 12, w, 12);
+    ctx.fillRect(0, bottom, w, 12);
+
+    // 2. Red & white racing rumble curbs
+    const curbSeg = 30;
+    const curbOffset = this.roadOffset % (curbSeg * 2);
+    for (let x = -curbOffset; x < w + curbSeg; x += curbSeg) {
+      const isRed = Math.floor((x + curbOffset) / curbSeg) % 2 === 0;
+      ctx.fillStyle = isRed ? "#ef4444" : "#f8fafc";
+      ctx.fillRect(x, top - 8, curbSeg, 8);
+      ctx.fillRect(x, bottom, curbSeg, 8);
+    }
+
+    // 3. Asphalt base with subtle lane-by-lane tint for clarity
+    for (let i = 0; i < GAME_CONFIG.laneCount; i++) {
+      ctx.fillStyle = i % 2 === 0 ? "#1f2937" : "#243041";
+      ctx.fillRect(0, top + laneHeight * i, w, laneHeight);
+    }
+
+    // 4. Subtle painted forward chevrons & lane numbers scrolling every 600px
+    const tile = 600;
+    for (let base = -this.roadOffset; base < w + tile; base += tile) {
+      // Painted lane numbers
+      ctx.fillStyle = "rgba(226, 232, 240, 0.14)";
+      ctx.font = "bold 22px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (let i = 0; i < GAME_CONFIG.laneCount; i++) {
+        const ly = top + laneHeight * (i + 0.5);
+        ctx.fillText(String(i + 1), base + 120, ly);
+
+        // Direction chevron arrow
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.16)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(base + 380, ly - 10);
+        ctx.lineTo(base + 394, ly);
+        ctx.lineTo(base + 380, ly + 10);
+        ctx.stroke();
+      }
+
+      // Faint cross-road timing/distance line
+      ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+      ctx.fillRect(base + 540, top, 6, roadHeight);
+    }
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+
+    // 5. Solid outer white track lines
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(0, top, w, 4);
+    ctx.fillRect(0, bottom - 4, w, 4);
+
+    // 6. Dashed lane dividers
+    ctx.strokeStyle = "rgba(248, 250, 252, 0.55)";
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([34, 26]);
+    ctx.lineDashOffset = this.roadOffset % 60;
 
     for (let i = 1; i < GAME_CONFIG.laneCount; i++) {
-      const y = GAME_CONFIG.roadTop + laneHeight * i;
+      const y = top + laneHeight * i;
       ctx.beginPath();
       ctx.moveTo(0, y);
-      ctx.lineTo(GAME_CONFIG.width, y);
+      ctx.lineTo(w, y);
       ctx.stroke();
     }
     ctx.setLineDash([]);
