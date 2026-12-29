@@ -12,8 +12,9 @@ const GAME_CONFIG = {
   minSpeed: 18,
   maxSpeed: 54,
   sprintBonus: 14,
-  draftDistanceX: 170,
+  draftDistanceX: 175,
   draftToleranceY: 36,
+  draftSpeedBonus: 4.5,
 };
 
 const GAME_STATE = {
@@ -50,6 +51,8 @@ class CyclingDraftGame {
     this.distance = 0;
     this.draftTime = 0;
     this.isDrafting = false;
+    this.activeDraftRival = null;
+    this.slipstreamTime = 0;
     this.keys = new Set();
 
     // Entities
@@ -131,6 +134,7 @@ class CyclingDraftGame {
     this.distance = 0;
     this.draftTime = 0;
     this.isDrafting = false;
+    this.activeDraftRival = null;
     this.updateHUD();
   }
 
@@ -277,26 +281,44 @@ class CyclingDraftGame {
     p.speed += (targetSpeed - p.speed) * Math.min(1, dt * 5);
     p.speed = Math.max(GAME_CONFIG.minSpeed, Math.min(GAME_CONFIG.maxSpeed, p.speed));
 
-    const effectiveSpeed = p.speed + (isSprinting ? GAME_CONFIG.sprintBonus : 0);
+    // Advance slipstream animation timer
+    this.slipstreamTime += dt;
+
+    // Detect if player is inside any AI cyclist's drafting zone (pick closest)
+    let closestRival = null;
+    let closestDist = Infinity;
+    for (const r of this.rivals) {
+      const dx = r.x - p.x;
+      const dy = Math.abs(r.y - p.y);
+      if (dx > 28 && dx < GAME_CONFIG.draftDistanceX && dy < GAME_CONFIG.draftToleranceY) {
+        if (dx < closestDist) {
+          closestDist = dx;
+          closestRival = r;
+        }
+      }
+    }
+
+    this.activeDraftRival = closestRival;
+    this.isDrafting = closestRival !== null;
+
+    // Activate drafting mechanic: speed bonus + stamina recovery
+    const draftBonus = this.isDrafting ? GAME_CONFIG.draftSpeedBonus : 0;
+    const effectiveSpeed = p.speed + (isSprinting ? GAME_CONFIG.sprintBonus : 0) + draftBonus;
 
     // Advance player cycling animations (pedaling & wheel spin)
     p.pedalPhase = (p.pedalPhase + effectiveSpeed * 0.34 * dt) % (Math.PI * 2);
     p.wheelAngle = (p.wheelAngle + effectiveSpeed * 0.65 * dt) % (Math.PI * 2);
 
-    // Check if drafting behind any rival
-    this.isDrafting = this.rivals.some((r) => {
-      const dx = r.x - p.x;
-      const dy = Math.abs(r.y - p.y);
-      return dx > 30 && dx < GAME_CONFIG.draftDistanceX && dy < GAME_CONFIG.draftToleranceY;
-    });
-
     if (this.isDrafting) {
       this.draftTime += dt;
-      p.stamina = Math.min(100, p.stamina + (isSprinting ? -10 : 12) * dt);
+      p.stamina = Math.min(100, p.stamina + (isSprinting ? -9 : 14) * dt);
+      this.statusText.textContent = "Drafting! Slipstream active (+speed, +stamina)";
     } else if (isSprinting) {
       p.stamina = Math.max(0, p.stamina - 24 * dt);
+      this.statusText.textContent = "Sprinting!";
     } else {
       p.stamina = Math.max(0, Math.min(100, p.stamina - 1.5 * dt));
+      this.statusText.textContent = "Race in progress";
     }
 
     // Update road scroll, parallax background layers, and distance
@@ -605,23 +627,75 @@ class CyclingDraftGame {
 
   drawSlipstreams() {
     const ctx = this.ctx;
-    for (const r of this.rivals) {
-      const grad = ctx.createLinearGradient(
-        r.x - GAME_CONFIG.draftDistanceX,
-        r.y,
-        r.x - 16,
-        r.y
-      );
-      grad.addColorStop(0, "rgba(34, 197, 94, 0)");
-      grad.addColorStop(1, "rgba(34, 197, 94, 0.22)");
+    const len = GAME_CONFIG.draftDistanceX;
+    const t = this.slipstreamTime;
 
+    for (const r of this.rivals) {
+      const isActive = r === this.activeDraftRival;
+      const startX = r.x - 24;
+      const endX = r.x - len;
+      const halfRear = isActive ? 30 : 25;
+      const halfFront = 15;
+
+      // Tapered aerodynamic slipstream cone
+      const grad = ctx.createLinearGradient(endX, r.y, startX, r.y);
+      if (isActive) {
+        grad.addColorStop(0, "rgba(34, 197, 94, 0.08)");
+        grad.addColorStop(1, "rgba(34, 197, 94, 0.36)");
+      } else {
+        grad.addColorStop(0, "rgba(34, 197, 94, 0.02)");
+        grad.addColorStop(1, "rgba(34, 197, 94, 0.2)");
+      }
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(startX, r.y - halfFront);
+      ctx.lineTo(endX, r.y - halfRear);
+      ctx.lineTo(endX, r.y + halfRear);
+      ctx.lineTo(startX, r.y + halfFront);
+      ctx.closePath();
       ctx.fillStyle = grad;
-      ctx.fillRect(
-        r.x - GAME_CONFIG.draftDistanceX,
-        r.y - 24,
-        GAME_CONFIG.draftDistanceX - 16,
-        48
-      );
+      ctx.fill();
+
+      // Dashed zone boundary indicator
+      ctx.strokeStyle = isActive
+        ? "rgba(74, 222, 128, 0.85)"
+        : "rgba(34, 197, 94, 0.28)";
+      ctx.lineWidth = isActive ? 2 : 1;
+      ctx.setLineDash([8, 6]);
+      ctx.lineDashOffset = t * 42;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Animated flowing wind lines inside the zone
+      ctx.strokeStyle = isActive
+        ? "rgba(187, 247, 208, 0.8)"
+        : "rgba(134, 239, 172, 0.45)";
+      ctx.lineWidth = isActive ? 2 : 1.3;
+      for (let i = -1; i <= 1; i++) {
+        const ly = r.y + i * 11;
+        const progress = (t * 2.2 + (i + 1) * 0.33) % 1;
+        const segX = startX - progress * (len - 48);
+        ctx.beginPath();
+        ctx.moveTo(segX, ly);
+        ctx.lineTo(segX - 20, ly);
+        ctx.stroke();
+      }
+
+      // Active draft badge
+      if (isActive) {
+        ctx.fillStyle = "rgba(21, 128, 61, 0.92)";
+        ctx.beginPath();
+        ctx.roundRect(startX - 66, r.y - halfFront - 20, 48, 16, 4);
+        ctx.fill();
+        ctx.fillStyle = "#ecfdf5";
+        ctx.font = "bold 9px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("DRAFT", startX - 42, r.y - halfFront - 12);
+      }
+
+      ctx.restore();
     }
   }
 
