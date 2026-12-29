@@ -63,6 +63,10 @@ class CyclingDraftGame {
     this.isDrafting = false;
     this.activeDraftRival = null;
     this.slipstreamTime = 0;
+    this.collisionCooldown = 0;
+    this.hitFlashTimer = 0;
+    this.shakeTimer = 0;
+    this.hitPopup = null;
     this.keys = new Set();
 
     // Entities
@@ -146,6 +150,10 @@ class CyclingDraftGame {
     this.draftTime = 0;
     this.isDrafting = false;
     this.activeDraftRival = null;
+    this.collisionCooldown = 0;
+    this.hitFlashTimer = 0;
+    this.shakeTimer = 0;
+    this.hitPopup = null;
     this.updateHUD();
   }
 
@@ -396,7 +404,56 @@ class CyclingDraftGame {
       }
     }
 
+    // Check collisions between player and AI cyclists
+    this.checkCollisions(dt);
+
     this.updateHUD(effectiveSpeed);
+  }
+
+  checkCollisions(dt) {
+    if (this.collisionCooldown > 0) this.collisionCooldown = Math.max(0, this.collisionCooldown - dt);
+    if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+    if (this.hitPopup) {
+      this.hitPopup.timer -= dt;
+      this.hitPopup.y -= 36 * dt;
+      if (this.hitPopup.timer <= 0) this.hitPopup = null;
+    }
+
+    const p = this.player;
+    const hitW = 46;
+    const hitH = 20;
+
+    for (const r of this.rivals) {
+      const dx = p.x - r.x;
+      const dy = p.y - r.y;
+      if (Math.abs(dx) < hitW && Math.abs(dy) < hitH) {
+        // Gentle separation so riders don't stay stuck overlapping
+        const pushDirY = dy >= 0 ? 1 : -1;
+        p.y = Math.max(
+          GAME_CONFIG.roadTop + 26,
+          Math.min(GAME_CONFIG.roadBottom - 26, p.y + pushDirY * 14)
+        );
+        p.vy = pushDirY * 140;
+
+        if (this.collisionCooldown <= 0) {
+          const penalty = 15;
+          p.stamina = Math.max(GAME_CONFIG.minEnergy, p.stamina - penalty);
+          p.speed = Math.max(GAME_CONFIG.minSpeed, p.speed - 6);
+          this.collisionCooldown = 0.75;
+          this.hitFlashTimer = 0.28;
+          this.shakeTimer = 0.22;
+          this.hitPopup = {
+            x: p.x,
+            y: p.y - 26,
+            text: `-${penalty} ENERGY`,
+            timer: 0.75,
+          };
+          this.statusText.textContent = "Collision! Energy penalty";
+        }
+        break;
+      }
+    }
   }
 
   updateEnergy(dt, isSprinting) {
@@ -458,12 +515,52 @@ class CyclingDraftGame {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
 
+    ctx.save();
+    if (this.shakeTimer > 0) {
+      const mag = (this.shakeTimer / 0.22) * 5;
+      const ox = (Math.random() - 0.5) * mag * 2;
+      const oy = (Math.random() - 0.5) * mag * 2;
+      ctx.translate(ox, oy);
+    }
+
     this.drawBackground();
     this.drawRoad();
     this.drawSlipstreams();
     this.drawRivals();
     this.drawPlayer();
     this.drawDraftFeedback();
+    this.drawCollisionFeedback();
+    ctx.restore();
+  }
+
+  drawCollisionFeedback() {
+    const ctx = this.ctx;
+
+    if (this.hitFlashTimer > 0) {
+      const alpha = (this.hitFlashTimer / 0.28) * 0.45;
+      ctx.save();
+      ctx.strokeStyle = `rgba(244, 63, 94, ${alpha + 0.2})`;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, GAME_CONFIG.width - 10, GAME_CONFIG.height - 10);
+      ctx.fillStyle = `rgba(244, 63, 94, ${alpha * 0.35})`;
+      ctx.fillRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
+      ctx.restore();
+    }
+
+    if (this.hitPopup) {
+      ctx.save();
+      const alpha = Math.min(1, this.hitPopup.timer / 0.3);
+      ctx.globalAlpha = alpha;
+      ctx.font = "bold 13px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#ffe4e6";
+      ctx.strokeStyle = "#9f1239";
+      ctx.lineWidth = 3;
+      ctx.strokeText(this.hitPopup.text, this.hitPopup.x, this.hitPopup.y);
+      ctx.fillText(this.hitPopup.text, this.hitPopup.x, this.hitPopup.y);
+      ctx.restore();
+    }
   }
 
   drawDraftFeedback() {
