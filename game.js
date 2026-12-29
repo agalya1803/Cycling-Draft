@@ -75,6 +75,63 @@ const GAME_STATE = {
   GAMEOVER: "gameover",
 };
 
+class SoundManager {
+  constructor() {
+    this.ctx = null;
+  }
+
+  unlock() {
+    if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx && this.ctx.state === "suspended") {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
+  tone(freq, duration, type = "sine", volume = 0.08, endFreq = null) {
+    if (!this.ctx || this.ctx.state !== "running") return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq !== null) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+    }
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  playDraftEnter() {
+    this.tone(420, 0.14, "sine", 0.07, 680);
+  }
+
+  playCollision() {
+    this.tone(160, 0.18, "sawtooth", 0.09, 55);
+  }
+
+  playWin() {
+    this.tone(523.25, 0.14, "triangle", 0.08);
+    setTimeout(() => this.tone(659.25, 0.14, "triangle", 0.08), 110);
+    setTimeout(() => this.tone(783.99, 0.28, "triangle", 0.09), 220);
+  }
+
+  playLose() {
+    this.tone(300, 0.2, "sawtooth", 0.06, 180);
+    setTimeout(() => this.tone(220, 0.32, "sawtooth", 0.06, 110), 180);
+  }
+
+  playClick() {
+    this.tone(520, 0.05, "sine", 0.04, 620);
+  }
+}
+
 class CyclingDraftGame {
   constructor() {
     this.canvas = document.getElementById("game-canvas");
@@ -123,6 +180,8 @@ class CyclingDraftGame {
     this.isDrafting = false;
     this.activeDraftRival = null;
     this.slipstreamTime = 0;
+    this.draftPulse = 0;
+    this.sound = new SoundManager();
     this.collisionCooldown = 0;
     this.hitFlashTimer = 0;
     this.shakeTimer = 0;
@@ -313,6 +372,8 @@ class CyclingDraftGame {
   }
 
   startRace(level = this.level) {
+    this.sound.unlock();
+    this.sound.playClick();
     this.level = level;
     this.initEntities();
     this.setState(GAME_STATE.PLAYING);
@@ -384,6 +445,11 @@ class CyclingDraftGame {
         : isLevel1
           ? "Level 1 Complete!"
           : "Level 2 Complete!";
+      if (failed) {
+        this.sound.playLose();
+      } else {
+        this.sound.playWin();
+      }
     }
   }
 
@@ -487,8 +553,16 @@ class CyclingDraftGame {
     }
 
     // Continuously evaluate drafting zone membership; disable immediately when outside
+    const wasDrafting = this.isDrafting;
     this.activeDraftRival = closestRival;
     this.isDrafting = closestRival !== null;
+    if (this.isDrafting && !wasDrafting) {
+      this.draftPulse = 1;
+      this.sound.playDraftEnter();
+    }
+    if (this.draftPulse > 0) {
+      this.draftPulse = Math.max(0, this.draftPulse - dt * 2.2);
+    }
 
     // Activate drafting mechanic: speed bonus + reduced energy consumption
     const draftBonus = this.isDrafting ? GAME_CONFIG.draftSpeedBonus : 0;
@@ -670,6 +744,7 @@ class CyclingDraftGame {
           this.collisionCooldown = 0.75;
           this.hitFlashTimer = 0.28;
           this.shakeTimer = 0.22;
+          this.sound.playCollision();
           this.hitPopup = {
             x: p.x,
             y: p.y - 26,
@@ -701,6 +776,7 @@ class CyclingDraftGame {
           this.collisionCooldown = 0.85;
           this.hitFlashTimer = 0.34;
           this.shakeTimer = 0.28;
+          this.sound.playCollision();
           this.hitPopup = {
             x: p.x,
             y: p.y - 28,
@@ -995,8 +1071,29 @@ class CyclingDraftGame {
   }
 
   drawDraftFeedback() {
-    if (!this.isDrafting || this.state !== GAME_STATE.PLAYING) return;
     const ctx = this.ctx;
+
+    // Expanding activation ring when first entering a slipstream zone
+    if (this.draftPulse > 0 && this.player) {
+      const progress = 1 - this.draftPulse;
+      ctx.save();
+      ctx.strokeStyle = `rgba(74, 222, 128, ${this.draftPulse * 0.85})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(
+        this.player.x,
+        this.player.y,
+        28 + progress * 34,
+        16 + progress * 22,
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (!this.isDrafting || this.state !== GAME_STATE.PLAYING) return;
     const pulse = 0.5 + 0.5 * Math.sin(this.slipstreamTime * 8);
 
     // Subtle green slipstream edge glow
