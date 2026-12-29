@@ -90,19 +90,40 @@ class CyclingDraftGame {
       lean: 0,
     };
 
-    const rivalColors = ["#f43f5e", "#f59e0b", "#a855f7", "#10b981"];
-    this.rivals = rivalColors.map((color, index) => ({
-      x: 380 + index * 140,
-      y: GAME_CONFIG.roadTop + laneHeight * (index + 0.5),
-      width: 56,
-      height: 28,
-      speed: 28 + (index % 3) * 3,
-      color,
-      pedalPhase: index * 1.4,
-      wheelAngle: index * 0.9,
-      isSprinting: false,
-      lean: 0,
-    }));
+    const rivalConfigs = [
+      { color: "#f43f5e", lane: 0, x: 420, baseSpeed: 31, speedAmp: 2.2 },
+      { color: "#f59e0b", lane: 1, x: 560, baseSpeed: 29, speedAmp: 1.8 },
+      { color: "#a855f7", lane: 2, x: 350, baseSpeed: 33, speedAmp: 2.5 },
+      { color: "#10b981", lane: 3, x: 640, baseSpeed: 30, speedAmp: 2.0 },
+      { color: "#ec4899", lane: 0, x: 790, baseSpeed: 28, speedAmp: 1.6 },
+      { color: "#eab308", lane: 2, x: 860, baseSpeed: 34, speedAmp: 2.4 },
+    ];
+
+    this.rivals = rivalConfigs.map((cfg, index) => {
+      const targetY = GAME_CONFIG.roadTop + laneHeight * (cfg.lane + 0.5);
+      return {
+        x: cfg.x,
+        y: targetY,
+        lane: cfg.lane,
+        targetY,
+        vy: 0,
+        width: 56,
+        height: 28,
+        baseSpeed: cfg.baseSpeed,
+        speed: cfg.baseSpeed,
+        speedAmp: cfg.speedAmp,
+        speedPhase: index * 1.1,
+        weavePhase: index * 1.7,
+        weaveAmp: 5 + (index % 3) * 3,
+        weaveSpeed: 1.1 + (index % 3) * 0.35,
+        laneChangeTimer: 3 + index * 1.3,
+        color: cfg.color,
+        pedalPhase: index * 1.4,
+        wheelAngle: index * 0.9,
+        isSprinting: false,
+        lean: 0,
+      };
+    });
 
     this.roadOffset = 0;
     this.bgFarOffset = 0;
@@ -285,21 +306,58 @@ class CyclingDraftGame {
     this.bgFarOffset = (this.bgFarOffset + worldPixelsPerSec * 0.42 * dt) % 480;
     this.distance += (effectiveSpeed / 3.6) * dt;
 
-    // Move rivals relative to player speed
+    // Move AI cyclists with realistic automatic peloton behavior
+    const laneHeight =
+      (GAME_CONFIG.roadBottom - GAME_CONFIG.roadTop) / GAME_CONFIG.laneCount;
     for (const r of this.rivals) {
+      // Natural pace surges and easing
+      r.speedPhase += dt * 0.85;
+      r.speed = r.baseSpeed + Math.sin(r.speedPhase) * r.speedAmp;
+      r.isSprinting = r.speed > r.baseSpeed + r.speedAmp * 0.72;
+
+      // Occasional smooth lane change
+      r.laneChangeTimer -= dt;
+      if (r.laneChangeTimer <= 0) {
+        const dir = Math.random() < 0.5 ? -1 : 1;
+        const nextLane = Math.max(0, Math.min(GAME_CONFIG.laneCount - 1, r.lane + dir));
+        r.lane = nextLane;
+        r.targetY = GAME_CONFIG.roadTop + laneHeight * (nextLane + 0.5);
+        r.laneChangeTimer = 3.5 + Math.random() * 4.5;
+      }
+
+      // Smooth lateral weave within the lane + easing toward target lane
+      r.weavePhase += dt * r.weaveSpeed;
+      const desiredY = r.targetY + Math.sin(r.weavePhase) * r.weaveAmp;
+      const prevY = r.y;
+      r.y += (desiredY - r.y) * Math.min(1, dt * 3.2);
+      r.y = Math.max(
+        GAME_CONFIG.roadTop + 26,
+        Math.min(GAME_CONFIG.roadBottom - 26, r.y)
+      );
+
+      // Velocity-based lean for realistic steering look
+      r.vy = dt > 0 ? (r.y - prevY) / dt : 0;
+      const targetRivalLean = Math.max(-0.1, Math.min(0.1, (r.vy / 220) * 0.1));
+      r.lean += (targetRivalLean - r.lean) * Math.min(1, dt * 10);
+
+      // Horizontal movement relative to player speed
       const relSpeed = (r.speed - effectiveSpeed) * 9;
       r.x += relSpeed * dt;
-      r.pedalPhase = (r.pedalPhase + r.speed * 0.32 * dt) % (Math.PI * 2);
-      r.wheelAngle = (r.wheelAngle + r.speed * 0.62 * dt) % (Math.PI * 2);
 
-      if (r.x < -80) {
-        r.x = GAME_CONFIG.width + 60 + Math.random() * 140;
-        const laneHeight =
-          (GAME_CONFIG.roadBottom - GAME_CONFIG.roadTop) / GAME_CONFIG.laneCount;
-        const lane = Math.floor(Math.random() * GAME_CONFIG.laneCount);
-        r.y = GAME_CONFIG.roadTop + laneHeight * (lane + 0.5);
-      } else if (r.x > GAME_CONFIG.width + 260) {
-        r.x = -60;
+      // Sync pedaling and wheel rotation to each AI rider's actual speed
+      r.pedalPhase = (r.pedalPhase + r.speed * 0.34 * dt) % (Math.PI * 2);
+      r.wheelAngle = (r.wheelAngle + r.speed * 0.65 * dt) % (Math.PI * 2);
+
+      // Respawn cleanly when leaving the screen
+      if (r.x < -90) {
+        r.x = GAME_CONFIG.width + 70 + Math.random() * 180;
+        r.lane = Math.floor(Math.random() * GAME_CONFIG.laneCount);
+        r.targetY = GAME_CONFIG.roadTop + laneHeight * (r.lane + 0.5);
+        r.y = r.targetY;
+        r.baseSpeed = 27 + Math.random() * 8;
+        r.laneChangeTimer = 3 + Math.random() * 4;
+      } else if (r.x > GAME_CONFIG.width + 280) {
+        r.x = -70;
       }
     }
 
