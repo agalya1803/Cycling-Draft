@@ -39,6 +39,7 @@ class CyclingDraftGame {
     // UI Elements
     this.hudSpeed = document.getElementById("hud-speed");
     this.hudDistance = document.getElementById("hud-distance");
+    this.hudScore = document.getElementById("hud-score");
     this.hudDraft = document.getElementById("hud-draft");
     this.hudStaminaFill = document.getElementById("hud-stamina-fill");
     this.statusText = document.getElementById("status-text");
@@ -46,6 +47,7 @@ class CyclingDraftGame {
     this.menuOverlay = document.getElementById("menu-overlay");
     this.pauseOverlay = document.getElementById("pause-overlay");
     this.gameoverOverlay = document.getElementById("gameover-overlay");
+    this.finalScore = document.getElementById("final-score");
     this.finalDistance = document.getElementById("final-distance");
     this.finalDraftTime = document.getElementById("final-draft-time");
 
@@ -56,6 +58,7 @@ class CyclingDraftGame {
     this.bgFarOffset = 0;
     this.bgMidOffset = 0;
     this.distance = 0;
+    this.score = 0;
     this.draftTime = 0;
     this.isDrafting = false;
     this.activeDraftRival = null;
@@ -139,6 +142,7 @@ class CyclingDraftGame {
     this.bgFarOffset = 0;
     this.bgMidOffset = 0;
     this.distance = 0;
+    this.score = 0;
     this.draftTime = 0;
     this.isDrafting = false;
     this.activeDraftRival = null;
@@ -200,6 +204,9 @@ class CyclingDraftGame {
     } else if (nextState === GAME_STATE.PLAYING) {
       this.statusText.textContent = "Race in progress";
     } else if (nextState === GAME_STATE.GAMEOVER) {
+      if (this.finalScore) {
+        this.finalScore.textContent = `${Math.floor(this.score)}`;
+      }
       this.finalDistance.textContent = `${Math.floor(this.distance)} m`;
       this.finalDraftTime.textContent = `${this.draftTime.toFixed(1)} s`;
       this.statusText.textContent = "Race finished";
@@ -320,12 +327,19 @@ class CyclingDraftGame {
     // Energy/stamina management (strictly clamped within [minEnergy, maxEnergy])
     this.updateEnergy(dt, isSprinting);
 
-    // Update road scroll, parallax background layers, and distance
+    // Update road scroll, parallax background layers, distance, and score
     const worldPixelsPerSec = effectiveSpeed * 9;
     this.roadOffset = (this.roadOffset + worldPixelsPerSec * dt) % 600;
     this.bgMidOffset = (this.bgMidOffset + worldPixelsPerSec * 0.72 * dt) % 360;
     this.bgFarOffset = (this.bgFarOffset + worldPixelsPerSec * 0.42 * dt) % 480;
-    this.distance += (effectiveSpeed / 3.6) * dt;
+    const deltaDist = (effectiveSpeed / 3.6) * dt;
+    this.distance += deltaDist;
+
+    // Award points: base distance points + big bonus for successful drafting
+    this.score += deltaDist * 2;
+    if (this.isDrafting) {
+      this.score += (isSprinting ? 160 : 120) * dt;
+    }
 
     // Move AI cyclists with realistic automatic peloton behavior
     const laneHeight =
@@ -418,6 +432,9 @@ class CyclingDraftGame {
   updateHUD(displaySpeed = this.player ? this.player.speed : 0) {
     this.hudSpeed.textContent = `${Math.round(displaySpeed)} km/h`;
     this.hudDistance.textContent = `${Math.floor(this.distance)} m`;
+    if (this.hudScore) {
+      this.hudScore.textContent = `${Math.floor(this.score)}`;
+    }
     this.hudDraft.textContent = this.isDrafting ? "ACTIVE" : "OFF";
     this.hudDraft.classList.toggle("active", this.isDrafting);
     if (this.player) {
