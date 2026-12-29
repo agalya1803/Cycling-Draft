@@ -108,12 +108,9 @@ class CyclingDraftGame {
     };
 
     const rivalConfigs = [
-      { color: "#f43f5e", lane: 0, x: 420, baseSpeed: 31, speedAmp: 2.2 },
-      { color: "#f59e0b", lane: 1, x: 560, baseSpeed: 29, speedAmp: 1.8 },
-      { color: "#a855f7", lane: 2, x: 350, baseSpeed: 33, speedAmp: 2.5 },
-      { color: "#10b981", lane: 3, x: 640, baseSpeed: 30, speedAmp: 2.0 },
-      { color: "#ec4899", lane: 0, x: 790, baseSpeed: 28, speedAmp: 1.6 },
-      { color: "#eab308", lane: 2, x: 860, baseSpeed: 34, speedAmp: 2.4 },
+      { color: "#f43f5e", lane: 0, x: 430, baseSpeed: 27, speedAmp: 1.0 },
+      { color: "#f59e0b", lane: 1, x: 610, baseSpeed: 26, speedAmp: 0.9 },
+      { color: "#10b981", lane: 3, x: 520, baseSpeed: 28, speedAmp: 1.0 },
     ];
 
     this.rivals = rivalConfigs.map((cfg, index) => {
@@ -131,9 +128,9 @@ class CyclingDraftGame {
         speedAmp: cfg.speedAmp,
         speedPhase: index * 1.1,
         weavePhase: index * 1.7,
-        weaveAmp: 5 + (index % 3) * 3,
-        weaveSpeed: 1.1 + (index % 3) * 0.35,
-        laneChangeTimer: 3 + index * 1.3,
+        weaveAmp: 3 + (index % 2) * 2,
+        weaveSpeed: 0.8 + (index % 2) * 0.25,
+        laneChangeTimer: 7 + index * 2.5,
         color: cfg.color,
         pedalPhase: index * 1.4,
         wheelAngle: index * 0.9,
@@ -530,6 +527,39 @@ class CyclingDraftGame {
     this.drawPlayer();
     this.drawDraftFeedback();
     this.drawCollisionFeedback();
+    this.drawTrainingBanner();
+    ctx.restore();
+  }
+
+  drawTrainingBanner() {
+    if (this.state !== GAME_STATE.PLAYING) return;
+    const ctx = this.ctx;
+    ctx.save();
+
+    // Top-left Level 1 Training badge (no timer)
+    ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+    ctx.beginPath();
+    ctx.roundRect(14, 14, 210, 26, 8);
+    ctx.fill();
+    ctx.fillStyle = "#38bdf8";
+    ctx.font = "bold 11px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("LEVEL 1: TRAINING  ·  NO TIMER", 24, 27);
+
+    // Subtle bottom instruction bar with basic drafting steps
+    const tip = this.isDrafting
+      ? "Great! Stay inside the green cone to save energy and earn bonus points."
+      : "Tip: Use Arrow keys to tuck behind a rider's green slipstream zone.";
+    ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
+    ctx.beginPath();
+    ctx.roundRect(GAME_CONFIG.width / 2 - 235, GAME_CONFIG.height - 38, 470, 26, 13);
+    ctx.fill();
+    ctx.fillStyle = this.isDrafting ? "#86efac" : "#e2e8f0";
+    ctx.font = "600 11px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(tip, GAME_CONFIG.width / 2, GAME_CONFIG.height - 25);
+
     ctx.restore();
   }
 
