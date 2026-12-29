@@ -30,6 +30,7 @@ const LEVEL_CONFIG = {
     name: "Level 1: Training",
     badge: "LEVEL 1: TRAINING  ·  NO TIMER",
     draftTarget: 500,
+    timeLimit: null,
     hasHazards: false,
     hasBlockers: false,
     hasWindRain: false,
@@ -48,6 +49,7 @@ const LEVEL_CONFIG = {
     name: "Level 2: Crosswind Pack",
     badge: "LEVEL 2: ADVANCED  ·  WET & WINDY",
     draftTarget: 1000,
+    timeLimit: 45,
     hasHazards: true,
     hasBlockers: true,
     hasWindRain: true,
@@ -81,6 +83,7 @@ class CyclingDraftGame {
     // UI Elements
     this.hudSpeed = document.getElementById("hud-speed");
     this.hudDistance = document.getElementById("hud-distance");
+    this.hudTimer = document.getElementById("hud-timer");
     this.hudScore = document.getElementById("hud-score");
     this.hudDraft = document.getElementById("hud-draft");
     this.hudStaminaFill = document.getElementById("hud-stamina-fill");
@@ -108,6 +111,8 @@ class CyclingDraftGame {
     this.score = 0;
     this.draftScore = 0;
     this.draftTime = 0;
+    this.timeRemaining = null;
+    this.levelFailed = false;
     this.isDrafting = false;
     this.activeDraftRival = null;
     this.slipstreamTime = 0;
@@ -222,6 +227,8 @@ class CyclingDraftGame {
     this.score = 0;
     this.draftScore = 0;
     this.draftTime = 0;
+    this.timeRemaining = cfg.timeLimit;
+    this.levelFailed = false;
     this.isDrafting = false;
     this.activeDraftRival = null;
     this.collisionCooldown = 0;
@@ -295,16 +302,23 @@ class CyclingDraftGame {
     } else if (nextState === GAME_STATE.GAMEOVER) {
       const cfg = LEVEL_CONFIG[this.level];
       const isLevel1 = this.level === 1;
+      const failed = this.levelFailed;
       if (this.gameoverTitle) {
-        this.gameoverTitle.textContent = isLevel1 ? "Level 1 Complete!" : "Level 2 Complete!";
+        this.gameoverTitle.textContent = failed
+          ? "Time's Up!"
+          : isLevel1
+            ? "Level 1 Complete!"
+            : "Level 2 Complete!";
       }
       if (this.gameoverSubtitle) {
-        this.gameoverSubtitle.textContent = isLevel1
-          ? "Great drafting! You mastered the training slipstream. Ready for Level 2?"
-          : "Outstanding! You conquered the fast, windy Level 2 peloton.";
+        this.gameoverSubtitle.textContent = failed
+          ? "The timer expired before you reached the drafting target. Try again!"
+          : isLevel1
+            ? "Great drafting! You mastered the training slipstream. Ready for Level 2?"
+            : "Outstanding! You conquered the fast, windy Level 2 peloton.";
       }
       if (this.nextLevelBtn) {
-        this.nextLevelBtn.classList.toggle("hidden", !isLevel1);
+        this.nextLevelBtn.classList.toggle("hidden", !isLevel1 || failed);
       }
       if (this.finalDraftScore) {
         this.finalDraftScore.textContent = `${Math.floor(this.draftScore)} / ${cfg.draftTarget}`;
@@ -314,7 +328,11 @@ class CyclingDraftGame {
       }
       this.finalDistance.textContent = `${Math.floor(this.distance)} m`;
       this.finalDraftTime.textContent = `${this.draftTime.toFixed(1)} s`;
-      this.statusText.textContent = isLevel1 ? "Level 1 Complete!" : "Level 2 Complete!";
+      this.statusText.textContent = failed
+        ? "Time expired"
+        : isLevel1
+          ? "Level 1 Complete!"
+          : "Level 2 Complete!";
     }
   }
 
@@ -551,6 +569,17 @@ class CyclingDraftGame {
       }
     }
 
+    // Countdown timer for Level 2
+    if (this.timeRemaining !== null) {
+      this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+      if (this.timeRemaining <= 0) {
+        this.levelFailed = true;
+        this.updateHUD(effectiveSpeed);
+        this.setState(GAME_STATE.GAMEOVER);
+        return;
+      }
+    }
+
     // Check collisions between player and AI cyclists
     this.checkCollisions(dt);
 
@@ -667,6 +696,21 @@ class CyclingDraftGame {
   updateHUD(displaySpeed = this.player ? this.player.speed : 0) {
     this.hudSpeed.textContent = `${Math.round(displaySpeed)} km/h`;
     this.hudDistance.textContent = `${Math.floor(this.distance)} m`;
+    if (this.hudTimer) {
+      if (this.timeRemaining === null) {
+        this.hudTimer.textContent = "∞";
+        this.hudTimer.style.color = "";
+      } else {
+        this.hudTimer.textContent = `${this.timeRemaining.toFixed(1)}s`;
+        if (this.timeRemaining <= 8) {
+          this.hudTimer.style.color = "#f43f5e";
+        } else if (this.timeRemaining <= 15) {
+          this.hudTimer.style.color = "#f59e0b";
+        } else {
+          this.hudTimer.style.color = "#38bdf8";
+        }
+      }
+    }
     if (this.hudScore) {
       this.hudScore.textContent = `${Math.floor(this.score)}`;
     }
