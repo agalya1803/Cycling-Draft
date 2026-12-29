@@ -77,6 +77,8 @@ class CyclingDraftGame {
     this.player = {
       x: 200,
       y: GAME_CONFIG.roadTop + laneHeight * 1.5,
+      vx: 0,
+      vy: 0,
       width: 56,
       height: 28,
       speed: GAME_CONFIG.baseSpeed,
@@ -187,39 +189,72 @@ class CyclingDraftGame {
 
   update(dt) {
     const p = this.player;
-    const lateralSpeed = 240;
-    const forwardAccel = 28;
+    const maxLateralSpeed = 290;
+    const maxHorizontalSpeed = 270;
+    const accel = 1800;
+    const damping = 12;
 
-    // Vertical steering (lane movement)
-    let steerDir = 0;
-    if (this.keys.has("ArrowUp") || this.keys.has("KeyW")) {
-      p.y -= lateralSpeed * dt;
-      steerDir -= 1;
-    }
-    if (this.keys.has("ArrowDown") || this.keys.has("KeyS")) {
-      p.y += lateralSpeed * dt;
-      steerDir += 1;
-    }
-    p.lean += (steerDir * 0.08 - p.lean) * Math.min(1, dt * 10);
+    // Input axes (Arrow keys and WASD)
+    let inputX = 0;
+    let inputY = 0;
+    if (this.keys.has("ArrowLeft") || this.keys.has("KeyA")) inputX -= 1;
+    if (this.keys.has("ArrowRight") || this.keys.has("KeyD")) inputX += 1;
+    if (this.keys.has("ArrowUp") || this.keys.has("KeyW")) inputY -= 1;
+    if (this.keys.has("ArrowDown") || this.keys.has("KeyS")) inputY += 1;
 
-    // Clamp cyclist inside road bounds
+    // Smooth horizontal movement (left / right)
+    if (inputX !== 0) {
+      p.vx += inputX * accel * dt;
+      p.vx = Math.max(-maxHorizontalSpeed, Math.min(maxHorizontalSpeed, p.vx));
+    } else {
+      p.vx -= p.vx * Math.min(1, damping * dt);
+      if (Math.abs(p.vx) < 2) p.vx = 0;
+    }
+
+    // Smooth vertical steering (lane movement)
+    if (inputY !== 0) {
+      p.vy += inputY * accel * dt;
+      p.vy = Math.max(-maxLateralSpeed, Math.min(maxLateralSpeed, p.vy));
+    } else {
+      p.vy -= p.vy * Math.min(1, damping * dt);
+      if (Math.abs(p.vy) < 2) p.vy = 0;
+    }
+
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+
+    // Restrict player strictly within road boundaries
+    const padX = 42;
     const padY = 26;
-    p.y = Math.max(
-      GAME_CONFIG.roadTop + padY,
-      Math.min(GAME_CONFIG.roadBottom - padY, p.y)
-    );
+    if (p.x < padX) {
+      p.x = padX;
+      p.vx = 0;
+    } else if (p.x > GAME_CONFIG.width - padX) {
+      p.x = GAME_CONFIG.width - padX;
+      p.vx = 0;
+    }
 
-    // Pace / speed control
+    if (p.y < GAME_CONFIG.roadTop + padY) {
+      p.y = GAME_CONFIG.roadTop + padY;
+      p.vy = 0;
+    } else if (p.y > GAME_CONFIG.roadBottom - padY) {
+      p.y = GAME_CONFIG.roadBottom - padY;
+      p.vy = 0;
+    }
+
+    // Responsive lean based on actual vertical velocity
+    const targetLean = (p.vy / maxLateralSpeed) * 0.1;
+    p.lean += (targetLean - p.lean) * Math.min(1, dt * 14);
+
+    // Pace / speed control synced smoothly with left/right movement & sprint
     const isSprinting = this.keys.has("Space") && p.stamina > 2;
     p.isSprinting = isSprinting;
-    if (this.keys.has("ArrowRight") || this.keys.has("KeyD")) {
-      p.speed = Math.min(GAME_CONFIG.maxSpeed, p.speed + forwardAccel * dt);
-    } else if (this.keys.has("ArrowLeft") || this.keys.has("KeyA")) {
-      p.speed = Math.max(GAME_CONFIG.minSpeed, p.speed - forwardAccel * dt);
-    } else {
-      // Gently return toward base cruising speed
-      p.speed += (GAME_CONFIG.baseSpeed - p.speed) * Math.min(1, dt * 1.8);
-    }
+    const targetSpeed =
+      GAME_CONFIG.baseSpeed +
+      inputX * 6 +
+      (isSprinting ? 0 : 0);
+    p.speed += (targetSpeed - p.speed) * Math.min(1, dt * 5);
+    p.speed = Math.max(GAME_CONFIG.minSpeed, Math.min(GAME_CONFIG.maxSpeed, p.speed));
 
     const effectiveSpeed = p.speed + (isSprinting ? GAME_CONFIG.sprintBonus : 0);
 
