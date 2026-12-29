@@ -330,7 +330,44 @@ button:active {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
   font-size: 0.8rem;
   color: var(--text-muted);
   padding: 0 4px;
+}
+
+.footer-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-mini {
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  border-radius: 7px;
+  background: #334155;
+  color: var(--text);
+  border: 1px solid var(--surface-border);
+}
+
+.btn-mini:hover:not(:disabled) {
+  background: #475569;
+}
+
+.btn-mini:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-mini-accent {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: var(--accent);
+}
+
+.btn-mini-accent:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.3);
 }

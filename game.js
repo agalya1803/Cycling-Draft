@@ -89,6 +89,9 @@ class CyclingDraftGame {
     this.hudDraft = document.getElementById("hud-draft");
     this.hudEnergyPct = document.getElementById("hud-energy-pct");
     this.hudStaminaFill = document.getElementById("hud-stamina-fill");
+    this.pauseToggleBtn = document.getElementById("pause-toggle-btn");
+    this.headerRestartBtn = document.getElementById("header-restart-btn");
+    this.headerNextBtn = document.getElementById("header-next-btn");
     this.statusText = document.getElementById("status-text");
 
     this.menuOverlay = document.getElementById("menu-overlay");
@@ -282,6 +285,29 @@ class CyclingDraftGame {
         this.startRace(2);
       });
     }
+
+    if (this.pauseToggleBtn) {
+      this.pauseToggleBtn.addEventListener("click", () => {
+        if (this.state === GAME_STATE.PLAYING) {
+          this.setState(GAME_STATE.PAUSED);
+        } else if (this.state === GAME_STATE.PAUSED) {
+          this.setState(GAME_STATE.PLAYING);
+        }
+      });
+    }
+
+    if (this.headerRestartBtn) {
+      this.headerRestartBtn.addEventListener("click", () => {
+        this.startRace(this.level);
+      });
+    }
+
+    if (this.headerNextBtn) {
+      this.headerNextBtn.addEventListener("click", () => {
+        const next = this.level === 1 ? 2 : 1;
+        this.startRace(next);
+      });
+    }
   }
 
   startRace(level = this.level) {
@@ -296,6 +322,18 @@ class CyclingDraftGame {
     this.menuOverlay.classList.toggle("hidden", nextState !== GAME_STATE.MENU);
     this.pauseOverlay.classList.toggle("hidden", nextState !== GAME_STATE.PAUSED);
     this.gameoverOverlay.classList.toggle("hidden", nextState !== GAME_STATE.GAMEOVER);
+
+    if (this.pauseToggleBtn) {
+      const canPause =
+        nextState === GAME_STATE.PLAYING || nextState === GAME_STATE.PAUSED;
+      this.pauseToggleBtn.disabled = !canPause;
+      this.pauseToggleBtn.textContent =
+        nextState === GAME_STATE.PAUSED ? "Resume" : "Pause";
+    }
+    if (this.headerNextBtn) {
+      this.headerNextBtn.textContent =
+        this.level === 1 ? "Next Level" : "Level 1";
+    }
 
     if (nextState === GAME_STATE.PAUSED) {
       this.statusText.textContent = "Paused";
