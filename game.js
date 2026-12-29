@@ -25,6 +25,45 @@ const GAME_CONFIG = {
   level1DraftTarget: 500,
 };
 
+const LEVEL_CONFIG = {
+  1: {
+    name: "Level 1: Training",
+    badge: "LEVEL 1: TRAINING  ·  NO TIMER",
+    draftTarget: 500,
+    hasHazards: false,
+    hasWindRain: false,
+    rivals: [
+      { color: "#f43f5e", lane: 0, x: 430, baseSpeed: 27, speedAmp: 1.0 },
+      { color: "#f59e0b", lane: 1, x: 610, baseSpeed: 26, speedAmp: 0.9 },
+      { color: "#10b981", lane: 3, x: 520, baseSpeed: 28, speedAmp: 1.0 },
+    ],
+    weaveAmp: 3,
+    weaveSpeed: 0.85,
+    laneChangeBase: 7,
+    respawnSpeedMin: 26,
+    respawnSpeedRange: 4,
+  },
+  2: {
+    name: "Level 2: Crosswind Pack",
+    badge: "LEVEL 2: ADVANCED  ·  WET & WINDY",
+    draftTarget: 1000,
+    hasHazards: true,
+    hasWindRain: true,
+    rivals: [
+      { color: "#f43f5e", lane: 0, x: 400, baseSpeed: 35, speedAmp: 2.8 },
+      { color: "#f59e0b", lane: 1, x: 540, baseSpeed: 38, speedAmp: 2.5 },
+      { color: "#a855f7", lane: 2, x: 340, baseSpeed: 34, speedAmp: 3.0 },
+      { color: "#10b981", lane: 3, x: 650, baseSpeed: 40, speedAmp: 2.4 },
+      { color: "#ec4899", lane: 1, x: 800, baseSpeed: 36, speedAmp: 2.8 },
+    ],
+    weaveAmp: 7,
+    weaveSpeed: 1.45,
+    laneChangeBase: 3.2,
+    respawnSpeedMin: 33,
+    respawnSpeedRange: 8,
+  },
+};
+
 const GAME_STATE = {
   MENU: "menu",
   PLAYING: "playing",
@@ -48,12 +87,16 @@ class CyclingDraftGame {
     this.menuOverlay = document.getElementById("menu-overlay");
     this.pauseOverlay = document.getElementById("pause-overlay");
     this.gameoverOverlay = document.getElementById("gameover-overlay");
+    this.gameoverTitle = document.getElementById("gameover-title");
+    this.gameoverSubtitle = document.getElementById("gameover-subtitle");
+    this.nextLevelBtn = document.getElementById("next-level-btn");
     this.finalScore = document.getElementById("final-score");
     this.finalDraftScore = document.getElementById("final-draft-score");
     this.finalDistance = document.getElementById("final-distance");
     this.finalDraftTime = document.getElementById("final-draft-time");
 
     // Game State
+    this.level = 1;
     this.state = GAME_STATE.MENU;
     this.lastTime = 0;
     this.roadOffset = 0;
@@ -70,6 +113,7 @@ class CyclingDraftGame {
     this.hitFlashTimer = 0;
     this.shakeTimer = 0;
     this.hitPopup = null;
+    this.hazards = [];
     this.keys = new Set();
 
     // Entities
@@ -93,6 +137,7 @@ class CyclingDraftGame {
   initEntities() {
     const laneHeight =
       (GAME_CONFIG.roadBottom - GAME_CONFIG.roadTop) / GAME_CONFIG.laneCount;
+    const cfg = LEVEL_CONFIG[this.level];
 
     this.player = {
       x: 200,
@@ -110,37 +155,44 @@ class CyclingDraftGame {
       lean: 0,
     };
 
-    const rivalConfigs = [
-      { color: "#f43f5e", lane: 0, x: 430, baseSpeed: 27, speedAmp: 1.0 },
-      { color: "#f59e0b", lane: 1, x: 610, baseSpeed: 26, speedAmp: 0.9 },
-      { color: "#10b981", lane: 3, x: 520, baseSpeed: 28, speedAmp: 1.0 },
-    ];
-
-    this.rivals = rivalConfigs.map((cfg, index) => {
-      const targetY = GAME_CONFIG.roadTop + laneHeight * (cfg.lane + 0.5);
+    this.rivals = cfg.rivals.map((rc, index) => {
+      const targetY = GAME_CONFIG.roadTop + laneHeight * (rc.lane + 0.5);
       return {
-        x: cfg.x,
+        x: rc.x,
         y: targetY,
-        lane: cfg.lane,
+        lane: rc.lane,
         targetY,
         vy: 0,
         width: 56,
         height: 28,
-        baseSpeed: cfg.baseSpeed,
-        speed: cfg.baseSpeed,
-        speedAmp: cfg.speedAmp,
+        baseSpeed: rc.baseSpeed,
+        speed: rc.baseSpeed,
+        speedAmp: rc.speedAmp,
         speedPhase: index * 1.1,
         weavePhase: index * 1.7,
-        weaveAmp: 3 + (index % 2) * 2,
-        weaveSpeed: 0.8 + (index % 2) * 0.25,
-        laneChangeTimer: 7 + index * 2.5,
-        color: cfg.color,
+        weaveAmp: cfg.weaveAmp + (index % 2) * 2,
+        weaveSpeed: cfg.weaveSpeed + (index % 2) * 0.25,
+        laneChangeTimer: cfg.laneChangeBase + index * 1.8,
+        color: rc.color,
         pedalPhase: index * 1.4,
         wheelAngle: index * 0.9,
         isSprinting: false,
         lean: 0,
       };
     });
+
+    // Challenging road hazards (wet puddles) for Level 2
+    this.hazards = cfg.hasHazards
+      ? [0, 1, 2].map((i) => {
+          const lane = (i * 2) % GAME_CONFIG.laneCount;
+          return {
+            x: 520 + i * 280,
+            y: GAME_CONFIG.roadTop + laneHeight * (lane + 0.5),
+            rx: 42,
+            ry: 18,
+          };
+        })
+      : [];
 
     this.roadOffset = 0;
     this.bgFarOffset = 0;
@@ -192,14 +244,21 @@ class CyclingDraftGame {
     });
 
     document.getElementById("restart-btn").addEventListener("click", () => {
-      this.startRace();
+      this.startRace(this.level);
     });
+
+    if (this.nextLevelBtn) {
+      this.nextLevelBtn.addEventListener("click", () => {
+        this.startRace(2);
+      });
+    }
   }
 
-  startRace() {
+  startRace(level = this.level) {
+    this.level = level;
     this.initEntities();
     this.setState(GAME_STATE.PLAYING);
-    this.statusText.textContent = "Race in progress";
+    this.statusText.textContent = `${LEVEL_CONFIG[this.level].name} in progress`;
   }
 
   setState(nextState) {
@@ -213,15 +272,28 @@ class CyclingDraftGame {
     } else if (nextState === GAME_STATE.PLAYING) {
       this.statusText.textContent = "Race in progress";
     } else if (nextState === GAME_STATE.GAMEOVER) {
+      const cfg = LEVEL_CONFIG[this.level];
+      const isLevel1 = this.level === 1;
+      if (this.gameoverTitle) {
+        this.gameoverTitle.textContent = isLevel1 ? "Level 1 Complete!" : "Level 2 Complete!";
+      }
+      if (this.gameoverSubtitle) {
+        this.gameoverSubtitle.textContent = isLevel1
+          ? "Great drafting! You mastered the training slipstream. Ready for Level 2?"
+          : "Outstanding! You conquered the fast, windy Level 2 peloton.";
+      }
+      if (this.nextLevelBtn) {
+        this.nextLevelBtn.classList.toggle("hidden", !isLevel1);
+      }
       if (this.finalDraftScore) {
-        this.finalDraftScore.textContent = `${Math.floor(this.draftScore)} / ${GAME_CONFIG.level1DraftTarget}`;
+        this.finalDraftScore.textContent = `${Math.floor(this.draftScore)} / ${cfg.draftTarget}`;
       }
       if (this.finalScore) {
         this.finalScore.textContent = `${Math.floor(this.score)}`;
       }
       this.finalDistance.textContent = `${Math.floor(this.distance)} m`;
       this.finalDraftTime.textContent = `${this.draftTime.toFixed(1)} s`;
-      this.statusText.textContent = "Level 1 Complete!";
+      this.statusText.textContent = isLevel1 ? "Level 1 Complete!" : "Level 2 Complete!";
     }
   }
 
@@ -347,18 +419,40 @@ class CyclingDraftGame {
     const deltaDist = (effectiveSpeed / 3.6) * dt;
     this.distance += deltaDist;
 
-    // Award points: base distance points + drafting score for Level 1 objective
+    // Award points: base distance points + drafting score for current level objective
+    const levelCfg = LEVEL_CONFIG[this.level];
     this.score += deltaDist * 2;
     if (this.isDrafting) {
       const draftPts = (isSprinting ? 160 : 120) * dt;
       this.score += draftPts;
       this.draftScore += draftPts;
 
-      if (this.draftScore >= GAME_CONFIG.level1DraftTarget) {
-        this.draftScore = GAME_CONFIG.level1DraftTarget;
+      if (this.draftScore >= levelCfg.draftTarget) {
+        this.draftScore = levelCfg.draftTarget;
         this.updateHUD(effectiveSpeed);
         this.setState(GAME_STATE.GAMEOVER);
         return;
+      }
+    }
+
+    // Subtle crosswind & wet road hazards in Level 2
+    if (levelCfg.hasWindRain) {
+      p.y += Math.sin(this.slipstreamTime * 1.6) * 16 * dt;
+      p.y = Math.max(GAME_CONFIG.roadTop + 26, Math.min(GAME_CONFIG.roadBottom - 26, p.y));
+    }
+
+    for (const h of this.hazards) {
+      h.x -= effectiveSpeed * 9 * dt;
+      if (h.x < -80) {
+        h.x = GAME_CONFIG.width + 80 + Math.random() * 200;
+        const lane = Math.floor(Math.random() * GAME_CONFIG.laneCount);
+        const lh = (GAME_CONFIG.roadBottom - GAME_CONFIG.roadTop) / GAME_CONFIG.laneCount;
+        h.y = GAME_CONFIG.roadTop + lh * (lane + 0.5);
+      }
+      // If player rides over a wet puddle, slight slowdown & extra drain
+      if (Math.abs(p.x - h.x) < h.rx && Math.abs(p.y - h.y) < h.ry) {
+        p.speed = Math.max(GAME_CONFIG.minSpeed, p.speed - 10 * dt);
+        p.stamina = Math.max(GAME_CONFIG.minEnergy, p.stamina - 8 * dt);
       }
     }
 
@@ -410,8 +504,8 @@ class CyclingDraftGame {
         r.lane = Math.floor(Math.random() * GAME_CONFIG.laneCount);
         r.targetY = GAME_CONFIG.roadTop + laneHeight * (r.lane + 0.5);
         r.y = r.targetY;
-        r.baseSpeed = 27 + Math.random() * 8;
-        r.laneChangeTimer = 3 + Math.random() * 4;
+        r.baseSpeed = levelCfg.respawnSpeedMin + Math.random() * levelCfg.respawnSpeedRange;
+        r.laneChangeTimer = levelCfg.laneChangeBase + Math.random() * 4;
       } else if (r.x > GAME_CONFIG.width + 280) {
         r.x = -70;
       }
@@ -538,12 +632,53 @@ class CyclingDraftGame {
 
     this.drawBackground();
     this.drawRoad();
+    this.drawHazards();
     this.drawSlipstreams();
     this.drawRivals();
     this.drawPlayer();
+    this.drawWeatherOverlay();
     this.drawDraftFeedback();
     this.drawCollisionFeedback();
     this.drawTrainingBanner();
+    ctx.restore();
+  }
+
+  drawHazards() {
+    if (!this.hazards || this.hazards.length === 0) return;
+    const ctx = this.ctx;
+    ctx.save();
+    for (const h of this.hazards) {
+      ctx.fillStyle = "rgba(56, 189, 248, 0.28)";
+      ctx.beginPath();
+      ctx.ellipse(h.x, h.y, h.rx, h.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(186, 230, 253, 0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawWeatherOverlay() {
+    if (!LEVEL_CONFIG[this.level].hasWindRain) return;
+    const ctx = this.ctx;
+    ctx.save();
+    // Subtle overcast tint
+    ctx.fillStyle = "rgba(15, 23, 42, 0.16)";
+    ctx.fillRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
+
+    // Light diagonal rain / wind streaks
+    ctx.strokeStyle = "rgba(186, 230, 253, 0.25)";
+    ctx.lineWidth = 1.2;
+    const t = this.slipstreamTime * 420;
+    for (let i = 0; i < 28; i++) {
+      const rx = ((i * 97 - t) % (GAME_CONFIG.width + 60) + GAME_CONFIG.width + 60) % (GAME_CONFIG.width + 60) - 30;
+      const ry = ((i * 61 + t * 0.55) % GAME_CONFIG.height);
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - 14, ry + 10);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -552,19 +687,21 @@ class CyclingDraftGame {
     const ctx = this.ctx;
     ctx.save();
 
-    // Top-left Level 1 Training badge (no timer)
+    const cfg = LEVEL_CONFIG[this.level];
+
+    // Top-left level badge
     ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
     ctx.beginPath();
-    ctx.roundRect(14, 14, 210, 26, 8);
+    ctx.roundRect(14, 14, 235, 26, 8);
     ctx.fill();
-    ctx.fillStyle = "#38bdf8";
+    ctx.fillStyle = this.level === 2 ? "#f59e0b" : "#38bdf8";
     ctx.font = "bold 11px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText("LEVEL 1: TRAINING  ·  NO TIMER", 24, 27);
+    ctx.fillText(cfg.badge, 24, 27);
 
-    // Top-right Level 1 Drafting Objective progress bar
-    const target = GAME_CONFIG.level1DraftTarget;
+    // Top-right Level Drafting Objective progress bar
+    const target = cfg.draftTarget;
     const current = Math.min(target, Math.floor(this.draftScore));
     const pct = Math.max(0, Math.min(1, this.draftScore / target));
     const barX = GAME_CONFIG.width - 234;
