@@ -73,14 +73,21 @@
         </div>
       </div>
 
-      <!-- Game Over Overlay -->
+      <!-- Game Over / Level Complete Overlay -->
       <div class="overlay hidden" id="gameover-overlay">
         <div class="overlay-card">
-          <p class="eyebrow">Race Finished</p>
-          <h2 id="gameover-title">Results</h2>
+          <p class="eyebrow" id="gameover-eyebrow">Objective Completed</p>
+          <h2 id="gameover-title">Level 1 Complete!</h2>
+          <p class="description" id="gameover-subtitle">
+            Great drafting! You hit the training score target and mastered the slipstream.
+          </p>
           <div class="stats-grid">
             <div class="stat-box">
-              <span class="hud-label">SCORE</span>
+              <span class="hud-label">DRAFT SCORE</span>
+              <span class="hud-value" id="final-draft-score">0 / 500</span>
+            </div>
+            <div class="stat-box">
+              <span class="hud-label">TOTAL SCORE</span>
               <span class="hud-value" id="final-score">0</span>
             </div>
             <div class="stat-box">
@@ -92,7 +99,7 @@
               <span class="hud-value" id="final-draft-time">0.0 s</span>
             </div>
           </div>
-          <button id="restart-btn" class="btn-primary">Race Again</button>
+          <button id="restart-btn" class="btn-primary">Play Again</button>
         </div>
       </div>
     </main>

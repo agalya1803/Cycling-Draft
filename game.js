@@ -22,6 +22,7 @@ const GAME_CONFIG = {
   energyDraftMaintain: 8,
   energyDraftSprintDrain: 6,
   lowEnergyThreshold: 25,
+  level1DraftTarget: 500,
 };
 
 const GAME_STATE = {
@@ -48,6 +49,7 @@ class CyclingDraftGame {
     this.pauseOverlay = document.getElementById("pause-overlay");
     this.gameoverOverlay = document.getElementById("gameover-overlay");
     this.finalScore = document.getElementById("final-score");
+    this.finalDraftScore = document.getElementById("final-draft-score");
     this.finalDistance = document.getElementById("final-distance");
     this.finalDraftTime = document.getElementById("final-draft-time");
 
@@ -59,6 +61,7 @@ class CyclingDraftGame {
     this.bgMidOffset = 0;
     this.distance = 0;
     this.score = 0;
+    this.draftScore = 0;
     this.draftTime = 0;
     this.isDrafting = false;
     this.activeDraftRival = null;
@@ -144,6 +147,7 @@ class CyclingDraftGame {
     this.bgMidOffset = 0;
     this.distance = 0;
     this.score = 0;
+    this.draftScore = 0;
     this.draftTime = 0;
     this.isDrafting = false;
     this.activeDraftRival = null;
@@ -209,12 +213,15 @@ class CyclingDraftGame {
     } else if (nextState === GAME_STATE.PLAYING) {
       this.statusText.textContent = "Race in progress";
     } else if (nextState === GAME_STATE.GAMEOVER) {
+      if (this.finalDraftScore) {
+        this.finalDraftScore.textContent = `${Math.floor(this.draftScore)} / ${GAME_CONFIG.level1DraftTarget}`;
+      }
       if (this.finalScore) {
         this.finalScore.textContent = `${Math.floor(this.score)}`;
       }
       this.finalDistance.textContent = `${Math.floor(this.distance)} m`;
       this.finalDraftTime.textContent = `${this.draftTime.toFixed(1)} s`;
-      this.statusText.textContent = "Race finished";
+      this.statusText.textContent = "Level 1 Complete!";
     }
   }
 
@@ -340,10 +347,19 @@ class CyclingDraftGame {
     const deltaDist = (effectiveSpeed / 3.6) * dt;
     this.distance += deltaDist;
 
-    // Award points: base distance points + big bonus for successful drafting
+    // Award points: base distance points + drafting score for Level 1 objective
     this.score += deltaDist * 2;
     if (this.isDrafting) {
-      this.score += (isSprinting ? 160 : 120) * dt;
+      const draftPts = (isSprinting ? 160 : 120) * dt;
+      this.score += draftPts;
+      this.draftScore += draftPts;
+
+      if (this.draftScore >= GAME_CONFIG.level1DraftTarget) {
+        this.draftScore = GAME_CONFIG.level1DraftTarget;
+        this.updateHUD(effectiveSpeed);
+        this.setState(GAME_STATE.GAMEOVER);
+        return;
+      }
     }
 
     // Move AI cyclists with realistic automatic peloton behavior
@@ -546,6 +562,39 @@ class CyclingDraftGame {
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText("LEVEL 1: TRAINING  ·  NO TIMER", 24, 27);
+
+    // Top-right Level 1 Drafting Objective progress bar
+    const target = GAME_CONFIG.level1DraftTarget;
+    const current = Math.min(target, Math.floor(this.draftScore));
+    const pct = Math.max(0, Math.min(1, this.draftScore / target));
+    const barX = GAME_CONFIG.width - 234;
+    const barY = 14;
+    const barW = 220;
+
+    ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW, 40, 8);
+    ctx.fill();
+
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "bold 10px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("DRAFT OBJECTIVE", barX + 10, barY + 13);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#86efac";
+    ctx.fillText(`${current} / ${target}`, barX + barW - 10, barY + 13);
+
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.roundRect(barX + 10, barY + 23, barW - 20, 8, 4);
+    ctx.fill();
+
+    if (pct > 0) {
+      ctx.fillStyle = "#22c55e";
+      ctx.beginPath();
+      ctx.roundRect(barX + 10, barY + 23, (barW - 20) * pct, 8, 4);
+      ctx.fill();
+    }
 
     // Subtle bottom instruction bar with basic drafting steps
     const tip = this.isDrafting
