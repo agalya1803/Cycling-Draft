@@ -77,21 +77,29 @@ class CyclingDraftGame {
     this.player = {
       x: 200,
       y: GAME_CONFIG.roadTop + laneHeight * 1.5,
-      width: 44,
-      height: 22,
+      width: 56,
+      height: 28,
       speed: GAME_CONFIG.baseSpeed,
       stamina: 100,
       color: "#38bdf8",
+      pedalPhase: 0,
+      wheelAngle: 0,
+      isSprinting: false,
+      lean: 0,
     };
 
     const rivalColors = ["#f43f5e", "#f59e0b", "#a855f7", "#10b981"];
     this.rivals = rivalColors.map((color, index) => ({
       x: 380 + index * 140,
       y: GAME_CONFIG.roadTop + laneHeight * (index + 0.5),
-      width: 44,
-      height: 22,
+      width: 56,
+      height: 28,
       speed: 28 + (index % 3) * 3,
       color,
+      pedalPhase: index * 1.4,
+      wheelAngle: index * 0.9,
+      isSprinting: false,
+      lean: 0,
     }));
 
     this.roadOffset = 0;
@@ -183,15 +191,19 @@ class CyclingDraftGame {
     const forwardAccel = 28;
 
     // Vertical steering (lane movement)
+    let steerDir = 0;
     if (this.keys.has("ArrowUp") || this.keys.has("KeyW")) {
       p.y -= lateralSpeed * dt;
+      steerDir -= 1;
     }
     if (this.keys.has("ArrowDown") || this.keys.has("KeyS")) {
       p.y += lateralSpeed * dt;
+      steerDir += 1;
     }
+    p.lean += (steerDir * 0.08 - p.lean) * Math.min(1, dt * 10);
 
     // Clamp cyclist inside road bounds
-    const padY = 24;
+    const padY = 26;
     p.y = Math.max(
       GAME_CONFIG.roadTop + padY,
       Math.min(GAME_CONFIG.roadBottom - padY, p.y)
@@ -199,6 +211,7 @@ class CyclingDraftGame {
 
     // Pace / speed control
     const isSprinting = this.keys.has("Space") && p.stamina > 2;
+    p.isSprinting = isSprinting;
     if (this.keys.has("ArrowRight") || this.keys.has("KeyD")) {
       p.speed = Math.min(GAME_CONFIG.maxSpeed, p.speed + forwardAccel * dt);
     } else if (this.keys.has("ArrowLeft") || this.keys.has("KeyA")) {
@@ -209,6 +222,10 @@ class CyclingDraftGame {
     }
 
     const effectiveSpeed = p.speed + (isSprinting ? GAME_CONFIG.sprintBonus : 0);
+
+    // Advance player cycling animations (pedaling & wheel spin)
+    p.pedalPhase = (p.pedalPhase + effectiveSpeed * 0.34 * dt) % (Math.PI * 2);
+    p.wheelAngle = (p.wheelAngle + effectiveSpeed * 0.65 * dt) % (Math.PI * 2);
 
     // Check if drafting behind any rival
     this.isDrafting = this.rivals.some((r) => {
@@ -237,6 +254,8 @@ class CyclingDraftGame {
     for (const r of this.rivals) {
       const relSpeed = (r.speed - effectiveSpeed) * 9;
       r.x += relSpeed * dt;
+      r.pedalPhase = (r.pedalPhase + r.speed * 0.32 * dt) % (Math.PI * 2);
+      r.wheelAngle = (r.wheelAngle + r.speed * 0.62 * dt) % (Math.PI * 2);
 
       if (r.x < -80) {
         r.x = GAME_CONFIG.width + 60 + Math.random() * 140;
@@ -513,40 +532,21 @@ class CyclingDraftGame {
     }
   }
 
-  drawCyclist(x, y, color, isPlayer = false) {
+  drawCyclist(cyclist, isPlayer = false) {
     const ctx = this.ctx;
+    const { x, y, color, pedalPhase = 0, wheelAngle = 0, isSprinting = false, lean = 0 } = cyclist;
+    const bob = Math.sin(pedalPhase * 2) * (isSprinting ? 1.8 : 0.9);
+    const kneeShiftL = Math.sin(pedalPhase) * 4.5;
+    const kneeShiftR = Math.sin(pedalPhase + Math.PI) * 4.5;
+
     ctx.save();
     ctx.translate(x, y);
+    ctx.rotate(lean);
 
-    // Shadow
-    ctx.fillStyle = "rgba(0, 0, 0, 0.3)";
+    // Ground shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
     ctx.beginPath();
-    ctx.ellipse(0, 6, 22, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Bike wheels
-    ctx.fillStyle = "#0f172a";
-    ctx.fillRect(-20, -2, 12, 4);
-    ctx.fillRect(8, -2, 12, 4);
-
-    // Bike frame
-    ctx.strokeStyle = "#cbd5e1";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(-14, 0);
-    ctx.lineTo(14, 0);
-    ctx.stroke();
-
-    // Rider torso
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.ellipse(-2, 0, 11, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Helmet
-    ctx.fillStyle = isPlayer ? "#f8fafc" : "#e2e8f0";
-    ctx.beginPath();
-    ctx.arc(8, 0, 6, 0, Math.PI * 2);
+    ctx.ellipse(0, 8, 28, 9, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Draft indicator ring on player
@@ -554,22 +554,123 @@ class CyclingDraftGame {
       ctx.strokeStyle = "#22c55e";
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.ellipse(0, 0, 28, 16, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 34, 18, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
+
+    // Helper for spinning wheels (top-down angled view)
+    const drawWheel = (wx, wy) => {
+      ctx.save();
+      ctx.translate(wx, wy);
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.roundRect(-10, -2.5, 20, 5, 2.5);
+      ctx.fill();
+      // Tire tread / spoke shimmer
+      const spokePos = Math.sin(wheelAngle) * 6;
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillRect(spokePos - 1.5, -1.5, 3, 3);
+      ctx.restore();
+    };
+
+    // Rear & front wheels
+    drawWheel(-17, 0);
+    drawWheel(17, 0);
+
+    // Bike frame (top tube, fork & drop handlebars)
+    ctx.strokeStyle = isPlayer ? "#e2e8f0" : "#cbd5e1";
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-16, 0);
+    ctx.lineTo(14, 0);
+    ctx.stroke();
+
+    // Drop handlebars
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(11, -8);
+    ctx.lineTo(13, 0);
+    ctx.lineTo(11, 8);
+    ctx.stroke();
+
+    // Animated legs / pedaling knees
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.ellipse(-3 + kneeShiftL, -7, 6.5, 3.2, 0.12, 0, Math.PI * 2);
+    ctx.ellipse(-3 + kneeShiftR, 7, 6.5, 3.2, -0.12, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cycling shoes peeking forward on downstroke
+    ctx.fillStyle = isPlayer ? "#38bdf8" : "#f8fafc";
+    ctx.beginPath();
+    ctx.arc(3 + kneeShiftL, -7.2, 2.2, 0, Math.PI * 2);
+    ctx.arc(3 + kneeShiftR, 7.2, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rider arms reaching to handlebars
+    ctx.strokeStyle = "#f1c27d";
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(1, -6 + bob * 0.4);
+    ctx.lineTo(11, -7.5);
+    ctx.moveTo(1, 6 + bob * 0.4);
+    ctx.lineTo(11, 7.5);
+    ctx.stroke();
+
+    // Rider jersey torso
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(-3, bob * 0.4, 12.5, 8.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Racing jersey stripe
+    ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+    ctx.fillRect(-10, -1.6 + bob * 0.4, 12, 3.2);
+
+    // Subtle sprint wind lines behind player
+    if (isPlayer && isSprinting) {
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.65)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-34, -8);
+      ctx.lineTo(-24, -8);
+      ctx.moveTo(-38, 0);
+      ctx.lineTo(-28, 0);
+      ctx.moveTo(-34, 8);
+      ctx.lineTo(-24, 8);
+      ctx.stroke();
+    }
+
+    // Aero helmet with visor
+    ctx.fillStyle = isPlayer ? "#f8fafc" : "#e2e8f0";
+    ctx.beginPath();
+    ctx.ellipse(8.5, bob * 0.3, 6.8, 5.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Helmet vent stripe
+    ctx.fillStyle = color;
+    ctx.fillRect(4, -1.2 + bob * 0.3, 8, 2.4);
+
+    // Sunglasses / aero visor at front of helmet
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.arc(13.2, bob * 0.3, 2.6, -Math.PI * 0.5, Math.PI * 0.5);
+    ctx.fill();
 
     ctx.restore();
   }
 
   drawRivals() {
     for (const r of this.rivals) {
-      this.drawCyclist(r.x, r.y, r.color, false);
+      this.drawCyclist(r, false);
     }
   }
 
   drawPlayer() {
     if (!this.player) return;
-    this.drawCyclist(this.player.x, this.player.y, this.player.color, true);
+    this.drawCyclist(this.player, true);
   }
 }
 
