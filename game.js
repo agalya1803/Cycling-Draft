@@ -81,11 +81,13 @@ class CyclingDraftGame {
     this.ctx = this.canvas.getContext("2d");
 
     // UI Elements
+    this.hudLevel = document.getElementById("hud-level");
     this.hudSpeed = document.getElementById("hud-speed");
     this.hudDistance = document.getElementById("hud-distance");
     this.hudTimer = document.getElementById("hud-timer");
     this.hudScore = document.getElementById("hud-score");
     this.hudDraft = document.getElementById("hud-draft");
+    this.hudEnergyPct = document.getElementById("hud-energy-pct");
     this.hudStaminaFill = document.getElementById("hud-stamina-fill");
     this.statusText = document.getElementById("status-text");
 
@@ -694,6 +696,9 @@ class CyclingDraftGame {
   }
 
   updateHUD(displaySpeed = this.player ? this.player.speed : 0) {
+    if (this.hudLevel) {
+      this.hudLevel.textContent = this.level === 2 ? "L2 · Race" : "L1 · Train";
+    }
     this.hudSpeed.textContent = `${Math.round(displaySpeed)} km/h`;
     this.hudDistance.textContent = `${Math.floor(this.distance)} m`;
     if (this.hudTimer) {
@@ -722,6 +727,9 @@ class CyclingDraftGame {
         Math.min(GAME_CONFIG.maxEnergy, this.player.stamina)
       );
       this.hudStaminaFill.style.width = `${pct}%`;
+      if (this.hudEnergyPct) {
+        this.hudEnergyPct.textContent = `${Math.round(pct)}%`;
+      }
       if (pct <= GAME_CONFIG.lowEnergyThreshold) {
         this.hudStaminaFill.style.background = "#f43f5e";
       } else if (this.isDrafting) {

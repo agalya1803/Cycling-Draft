@@ -14,6 +14,14 @@
         <h1>Cycling Draft</h1>
       </div>
       <div class="hud">
+        <div class="hud-item hud-level">
+          <span class="hud-label">LEVEL</span>
+          <span class="hud-value hud-pill" id="hud-level">L1 · Train</span>
+        </div>
+        <div class="hud-item hud-timer-box">
+          <span class="hud-label">TIME</span>
+          <span class="hud-value hud-timer" id="hud-timer">∞</span>
+        </div>
         <div class="hud-item">
           <span class="hud-label">SPEED</span>
           <span class="hud-value" id="hud-speed">0 km/h</span>
@@ -22,20 +30,19 @@
           <span class="hud-label">DISTANCE</span>
           <span class="hud-value" id="hud-distance">0 m</span>
         </div>
-        <div class="hud-item" id="hud-timer-item">
-          <span class="hud-label">TIME</span>
-          <span class="hud-value" id="hud-timer">∞</span>
-        </div>
         <div class="hud-item">
           <span class="hud-label">SCORE</span>
-          <span class="hud-value" id="hud-score">0</span>
+          <span class="hud-value hud-score" id="hud-score">0</span>
         </div>
         <div class="hud-item">
           <span class="hud-label">DRAFT</span>
           <span class="hud-value hud-draft" id="hud-draft">OFF</span>
         </div>
         <div class="hud-item hud-stamina">
-          <span class="hud-label">STAMINA</span>
+          <div class="hud-label-row">
+            <span class="hud-label">ENERGY</span>
+            <span class="hud-energy-pct" id="hud-energy-pct">100%</span>
+          </div>
           <div class="stamina-bar">
             <div class="stamina-fill" id="hud-stamina-fill"></div>
           </div>
