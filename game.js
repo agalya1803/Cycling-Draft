@@ -15,6 +15,13 @@ const GAME_CONFIG = {
   draftDistanceX: 175,
   draftToleranceY: 36,
   draftSpeedBonus: 4.5,
+  minEnergy: 0,
+  maxEnergy: 100,
+  energyDrainNormal: 3.2,
+  energyDrainSprint: 26,
+  energyDraftMaintain: 8,
+  energyDraftSprintDrain: 6,
+  lowEnergyThreshold: 25,
 };
 
 const GAME_STATE = {
@@ -310,21 +317,8 @@ class CyclingDraftGame {
     p.pedalPhase = (p.pedalPhase + effectiveSpeed * 0.34 * dt) % (Math.PI * 2);
     p.wheelAngle = (p.wheelAngle + effectiveSpeed * 0.65 * dt) % (Math.PI * 2);
 
-    // Energy/stamina consumption (heavily reduced while drafting)
-    if (this.isDrafting) {
-      this.draftTime += dt;
-      const draftRate = isSprinting ? -6 : 10; // reduced drain while sprinting, recovers while cruising
-      p.stamina = Math.max(0, Math.min(100, p.stamina + draftRate * dt));
-      this.statusText.textContent = isSprinting
-        ? "Drafting + Sprinting (low energy drain)"
-        : "Drafting! Slipstream active (saving energy)";
-    } else if (isSprinting) {
-      p.stamina = Math.max(0, p.stamina - 26 * dt);
-      this.statusText.textContent = "Sprinting (high energy drain)";
-    } else {
-      p.stamina = Math.max(0, Math.min(100, p.stamina - 2.5 * dt));
-      this.statusText.textContent = "Outside draft zone";
-    }
+    // Energy/stamina management (strictly clamped within [minEnergy, maxEnergy])
+    this.updateEnergy(dt, isSprinting);
 
     // Update road scroll, parallax background layers, and distance
     const worldPixelsPerSec = effectiveSpeed * 9;
@@ -391,13 +385,55 @@ class CyclingDraftGame {
     this.updateHUD(effectiveSpeed);
   }
 
+  updateEnergy(dt, isSprinting) {
+    const p = this.player;
+
+    if (this.isDrafting) {
+      this.draftTime += dt;
+      const delta = isSprinting
+        ? -GAME_CONFIG.energyDraftSprintDrain
+        : GAME_CONFIG.energyDraftMaintain;
+      p.stamina += delta * dt;
+      this.statusText.textContent = isSprinting
+        ? "Drafting + Sprinting (low energy drain)"
+        : "Drafting efficiently (maintaining energy)";
+    } else if (isSprinting) {
+      p.stamina -= GAME_CONFIG.energyDrainSprint * dt;
+      this.statusText.textContent = "Sprinting (high energy drain)";
+    } else {
+      p.stamina -= GAME_CONFIG.energyDrainNormal * dt;
+      this.statusText.textContent =
+        p.stamina <= GAME_CONFIG.lowEnergyThreshold
+          ? "Low energy! Tuck behind a rider to draft"
+          : "Normal cycling (draining energy)";
+    }
+
+    // Strictly clamp energy within [minEnergy, maxEnergy]
+    p.stamina = Math.max(
+      GAME_CONFIG.minEnergy,
+      Math.min(GAME_CONFIG.maxEnergy, p.stamina)
+    );
+  }
+
   updateHUD(displaySpeed = this.player ? this.player.speed : 0) {
     this.hudSpeed.textContent = `${Math.round(displaySpeed)} km/h`;
     this.hudDistance.textContent = `${Math.floor(this.distance)} m`;
     this.hudDraft.textContent = this.isDrafting ? "ACTIVE" : "OFF";
     this.hudDraft.classList.toggle("active", this.isDrafting);
     if (this.player) {
-      this.hudStaminaFill.style.width = `${Math.max(0, Math.min(100, this.player.stamina))}%`;
+      const pct = Math.max(
+        GAME_CONFIG.minEnergy,
+        Math.min(GAME_CONFIG.maxEnergy, this.player.stamina)
+      );
+      this.hudStaminaFill.style.width = `${pct}%`;
+      if (pct <= GAME_CONFIG.lowEnergyThreshold) {
+        this.hudStaminaFill.style.background = "#f43f5e";
+      } else if (this.isDrafting) {
+        this.hudStaminaFill.style.background = "#22c55e";
+      } else {
+        this.hudStaminaFill.style.background =
+          "linear-gradient(90deg, #f59e0b, #22c55e)";
+      }
     }
   }
 
